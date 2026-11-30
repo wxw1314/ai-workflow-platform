@@ -8,4 +8,6 @@ backend/app/frontend/
 /playwright/.cache/
 remark/
 backend/uploads/
+*.db
+*.sqlite3
 .env
