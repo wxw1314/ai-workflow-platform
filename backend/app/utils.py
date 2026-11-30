@@ -12,7 +12,6 @@ from jwt.exceptions import InvalidTokenError
 from app.core import security
 from app.core.config import settings
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
@@ -54,7 +53,8 @@ def send_email(
     if settings.SMTP_PASSWORD:
         smtp_options["password"] = settings.SMTP_PASSWORD
     response = message.send(to=email_to, smtp=smtp_options)
-    logger.info(f"send email result: {response}")
+    # 不记录响应体，避免泄露收件人、服务器等敏感信息
+    logger.info("send email finished, status_code=%s", response.status_code)
 
 
 def generate_test_email(email_to: str) -> EmailData:
