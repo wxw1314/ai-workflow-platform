@@ -217,7 +217,7 @@ async def read_conversation_messages(
 
 
 @router.delete("/{conversation_id}")
-def delete_conversation(
+async def delete_conversation(
     *,
     request: Request,
     session: SessionDep,
@@ -257,9 +257,9 @@ def delete_conversation(
         conversation_id=conversation.id,
     )
 
-    # 4. 删除 LangGraph checkpoint
+    # 4. 删除 LangGraph checkpoint（异步 API，避免阻塞事件循环）
     try:
-        checkpointer.delete_thread(thread_id)
+        await checkpointer.adelete_thread(thread_id)
     except Exception as exc:
         raise HTTPException(
             status_code=500,
