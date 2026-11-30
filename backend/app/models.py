@@ -2,9 +2,8 @@ import uuid
 from datetime import UTC, datetime
 
 from pydantic import EmailStr
-from sqlmodel import Field, Relationship, SQLModel
 from sqlalchemy import Column, Text
-
+from sqlmodel import Field, Relationship, SQLModel
 
 
 def get_datetime_utc() -> datetime:
@@ -53,9 +52,11 @@ class UpdatePassword(SQLModel):
 class User(UserBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     hashed_password: str
+    # 自增版本号：改密/重置后递增，使旧 JWT 立即失效
+    token_version: int = Field(default=0, nullable=False)
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
     items: list[Item] = Relationship(back_populates="owner", cascade_delete=True)
-    knowledge_bases: list["KnowledgeBase"] = Relationship(
+    knowledge_bases: list[KnowledgeBase] = Relationship(
       back_populates="owner",
       cascade_delete=True,
   )
@@ -126,6 +127,7 @@ class Token(SQLModel):
 # Contents of JWT token
 class TokenPayload(SQLModel):
     sub: str | None = None
+    ver: int | None = None
 
 
 class NewPassword(SQLModel):
@@ -163,7 +165,7 @@ class KnowledgeBase(KnowledgeBaseBase, table=True):
         back_populates="knowledge_bases"
     )
 
-    documents: list["Document"] = Relationship(
+    documents: list[Document] = Relationship(
         back_populates="knowledge_base",
         cascade_delete=True,
     )
@@ -204,7 +206,7 @@ class Document(DocumentBase, table=True):
     knowledge_base: KnowledgeBase | None = Relationship(
         back_populates="documents"
     )
-    chunks: list["DocumentChunk"] = Relationship(
+    chunks: list[DocumentChunk] = Relationship(
         back_populates="document",
         cascade_delete=True,
     )
@@ -340,7 +342,6 @@ class ConversationUpdate(SQLModel):
 
 class ConversationPublic(ConversationBase):
     id: uuid.UUID
-    owner_id: uuid.UUID
     knowledge_base_id: uuid.UUID
     created_at: datetime
     updated_at: datetime
@@ -353,15 +354,6 @@ class ConversationCreateRequest(SQLModel):
 
 class ConversationUpdateRequest(SQLModel):
     title: str = Field(min_length=1, max_length=200)
-
-
-class ConversationPublic(SQLModel):
-    id: uuid.UUID
-    title: str
-    owner_id: uuid.UUID
-    knowledge_base_id: uuid.UUID
-    created_at: datetime
-    updated_at: datetime
 
 
 class ConversationsPublic(SQLModel):
