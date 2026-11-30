@@ -1,8 +1,11 @@
+import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import sentry_sdk
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from langfuse import Langfuse, get_client
 from starlette.middleware.cors import CORSMiddleware
 
@@ -12,6 +15,7 @@ from app.core.config import settings
 from app.core.db import async_engine
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
+logger = logging.getLogger(__name__)
 
 
 def custom_generate_unique_id(route):
@@ -69,6 +73,41 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def request_logging_middleware(request: Request, call_next):
+    """记录请求 ID、方法、路径、状态与耗时。
+
+    不记录请求体、请求头和查询参数，避免泄露 Token 或敏感输入。
+    """
+    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+    started = time.perf_counter()
+
+    try:
+        response = await call_next(request)
+    except Exception:
+        duration_ms = (time.perf_counter() - started) * 1000
+        logger.exception(
+            "request failed request_id=%s method=%s path=%s duration_ms=%.1f",
+            request_id,
+            request.method,
+            request.url.path,
+            duration_ms,
+        )
+        raise
+
+    duration_ms = (time.perf_counter() - started) * 1000
+    response.headers["x-request-id"] = request_id
+    logger.info(
+        "request request_id=%s method=%s path=%s status=%s duration_ms=%.1f",
+        request_id,
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+    )
+    return response
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
