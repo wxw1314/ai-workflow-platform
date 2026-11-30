@@ -1,29 +1,29 @@
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlmodel import Session, col, func, select
 
 from app.core.security import get_password_hash, verify_password
 from app.models import (
+    Conversation,
+    ConversationCreate,
+    ConversationPublic,
+    ConversationsPublic,
+    ConversationUpdate,
+    Document,
+    DocumentChunk,
     Item,
     ItemCreate,
     KnowledgeBase,
     KnowledgeBaseCreate,
-    KnowledgeBaseUpdate,
     KnowledgeBasePublic,
     KnowledgeBasesPublic,
-    Conversation,
-    ConversationCreate,
-    ConversationUpdate,
-    ConversationPublic,
-    ConversationsPublic,
+    KnowledgeBaseUpdate,
     User,
     UserCreate,
     UserUpdate,
-    Document,
-    DocumentChunk
 )
-from datetime import UTC, datetime
 
 
 def create_user(*, session: Session, user_create: UserCreate) -> User:
@@ -43,6 +43,8 @@ def update_user(*, session: Session, db_user: User, user_in: UserUpdate) -> Any:
         password = user_data["password"]
         hashed_password = get_password_hash(password)
         extra_data["hashed_password"] = hashed_password
+        # 改密后递增版本号，使旧 JWT 立即失效
+        extra_data["token_version"] = db_user.token_version + 1
     db_user.sqlmodel_update(user_data, update=extra_data)
     session.add(db_user)
     session.commit()
@@ -57,15 +59,19 @@ def get_user_by_email(*, session: Session, email: str) -> User | None:
 
 
 # Dummy hash to use for timing attack prevention when user is not found
-# This is an Argon2 hash of a random password, used to ensure constant-time comparison
-DUMMY_HASH = "$argon2id$v=19$m=65536,t=3,p=4$MjQyZWE1MzBjYjJlZTI0Yw$YTU4NGM5ZTZmYjE2NzZlZjY0ZWY3ZGRkY2U2OWFjNjk"
+# This is an Argon2 hash of a random password, used to ensure constant-time
+# comparison
+DUMMY_HASH = (
+    "$argon2id$v=19$m=65536,t=3,p=4$MjQyZWE1MzBjYjJlZTI0Yw"
+    "$YTU4NGM5ZTZmYjE2NzZlZjY0ZWY3ZGRkY2U2OWFjNjk"
+)
 
 
 def authenticate(*, session: Session, email: str, password: str) -> User | None:
     db_user = get_user_by_email(session=session, email=email)
     if not db_user:
-        # Prevent timing attacks by running password verification even when user doesn't exist
-        # This ensures the response time is similar whether or not the email exists
+        # Prevent timing attacks by running password verification even when
+        # user doesn't exist, keeping response time similar either way
         verify_password(password, DUMMY_HASH)
         return None
     verified, updated_password_hash = verify_password(password, db_user.hashed_password)
