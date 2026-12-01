@@ -63,17 +63,13 @@ export type ConversationCreateRequest = {
  */
 export type ConversationPublic = {
     /**
+     * Title
+     */
+    title?: string;
+    /**
      * Id
      */
     id: string;
-    /**
-     * Title
-     */
-    title: string;
-    /**
-     * Owner Id
-     */
-    owner_id: string;
     /**
      * Knowledge Base Id
      */
@@ -427,28 +423,6 @@ export type NewPassword = {
 };
 
 /**
- * PrivateUserCreate
- */
-export type PrivateUserCreate = {
-    /**
-     * Email
-     */
-    email: string;
-    /**
-     * Password
-     */
-    password: string;
-    /**
-     * Full Name
-     */
-    full_name: string;
-    /**
-     * Is Verified
-     */
-    is_verified?: boolean;
-};
-
-/**
  * RetrievedChunkPublic
  */
 export type RetrievedChunkPublic = {
@@ -682,6 +656,22 @@ export type loginLoginAccessTokenResponses = {
 };
 
 export type loginLoginAccessTokenResponse = loginLoginAccessTokenResponses[keyof loginLoginAccessTokenResponses];
+
+export type loginLogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/login/logout';
+};
+
+export type loginLogoutResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type loginLogoutResponse = loginLogoutResponses[keyof loginLogoutResponses];
 
 export type loginTestTokenData = {
     body?: never;
@@ -1896,28 +1886,3 @@ export type conversationsReadConversationMessagesResponses = {
      */
     200: unknown;
 };
-
-export type privateCreateUserData = {
-    body: PrivateUserCreate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/private/users/';
-};
-
-export type privateCreateUserErrors = {
-    /**
-     * Validation Error
-     */
-    422: HTTPValidationError;
-};
-
-export type privateCreateUserError = privateCreateUserErrors[keyof privateCreateUserErrors];
-
-export type privateCreateUserResponses = {
-    /**
-     * Successful Response
-     */
-    200: UserPublic;
-};
-
-export type privateCreateUserResponse = privateCreateUserResponses[keyof privateCreateUserResponses];
