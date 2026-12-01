@@ -24,6 +24,27 @@ def validate_filename(filename: str | None) -> str:
     return extension
 
 
+def validate_content_signature(extension: str, content: bytes) -> None:
+    """校验文件魔数，防止仅改扩展名的伪造文件。"""
+    if extension == ".pdf":
+        if not content.startswith(b"%PDF-"):
+            raise ValueError("File content is not a valid PDF")
+        return
+
+    if extension == ".docx":
+        # DOCX 本质是 ZIP 容器
+        if not content.startswith(b"PK\x03\x04"):
+            raise ValueError("File content is not a valid DOCX")
+        return
+
+    if extension == ".txt":
+        try:
+            content.decode("utf-8-sig")
+        except UnicodeDecodeError as e:
+            raise ValueError("TXT file must use UTF-8 encoding") from e
+        return
+
+
 async def save_document_file(
     upload_file: UploadFile,
     knowledge_base_id: UUID,
@@ -41,7 +62,9 @@ async def save_document_file(
         raise ValueError("Uploaded file is empty")
 
     if len(content) > MAX_FILE_SIZE:
-        raise ValueError("File size cannot exceed 20 MB")
+        raise ValueError("File size cannot exceed 25 MB")
+
+    validate_content_signature(extension, content)
 
     relative_path = (
         Path("uploads")
