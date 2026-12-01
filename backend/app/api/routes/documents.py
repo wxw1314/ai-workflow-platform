@@ -5,19 +5,13 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from app import crud
 from app.api.deps import CurrentUser, SessionDep
-from app.models import (
-    Document, 
-    DocumentPublic, 
-    DocumentsPublic, 
-    DocumentChunksPublic
-)
+from app.models import Document, DocumentChunksPublic, DocumentPublic, DocumentsPublic
+from app.services.document_processing import process_document
 from app.services.document_service import (
     delete_document_file,
     save_document_file,
     validate_filename,
 )
-
-from app.services.document_processing import process_document
 
 router = APIRouter(tags=["documents"])
 logger = logging.getLogger(__name__)
@@ -76,6 +70,9 @@ async def upload_document(
     import uuid
 
     document_id = uuid.uuid4()
+    # 在文件句柄关闭前保存元数据
+    original_filename = file.filename or "unnamed"
+    content_type = file.content_type
 
     try:
         storage_path, file_size = await save_document_file(
@@ -95,8 +92,8 @@ async def upload_document(
     try:
         document = Document(
             id=document_id,
-            filename=file.filename or "unnamed",
-            content_type=file.content_type,
+            filename=original_filename,
+            content_type=content_type,
             size=file_size,
             storage_path=storage_path,
             knowledge_base_id=knowledge_base_id,
