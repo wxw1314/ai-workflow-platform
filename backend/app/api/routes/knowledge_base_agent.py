@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 
 from app import crud_async
 from app.api.deps import AsyncSessionDep, CurrentUserAsync
+from app.core.rate_limit import enforce_agent_rate_limit
 from app.models import (
     KnowledgeBaseAgentRequest,
     KnowledgeBaseAskResponse,
@@ -31,6 +32,8 @@ async def _get_agent_context(
     request: Request,
 ):
     """验证知识库、会话归属，并获取 Checkpointer。"""
+
+    enforce_agent_rate_limit(str(current_user.id))
 
     knowledge_base = await crud_async.get_knowledge_base(
         session=session,
