@@ -33,10 +33,23 @@ class Settings(BaseSettings):
     BAIYOU_MODEL: str
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str
-    # 60 minutes * 24 hours * 8 days = 8 days
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
+    # 60 minutes * 24 hours = 1 day
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
     FRONTEND_HOST: str = "http://localhost:5173"
+
+    # 浏览器会话使用 httpOnly Cookie，避免 Token 暴露给 JS
+    AUTH_COOKIE_NAME: str = "access_token"
+    # HTTPS 部署时必须置为 true
+    AUTH_COOKIE_SECURE: bool = False
+    AUTH_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
     FASTAPI_ENV: Literal["development"] | None = None
+
+    # 进程内限流（单进程部署有效；多实例需共享存储）
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_LOGIN_PER_MINUTE: int = 20
+    RATE_LIMIT_SIGNUP_PER_MINUTE: int = 5
+    RATE_LIMIT_PASSWORD_RECOVERY_PER_MINUTE: int = 5
+    RATE_LIMIT_AGENT_PER_MINUTE: int = 30
 
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
@@ -65,7 +78,7 @@ class Settings(BaseSettings):
         if not self.EMAILS_FROM_NAME:
             self.EMAILS_FROM_NAME = self.PROJECT_NAME
         return self
-    
+
     @model_validator(mode="after")
     def _validate_langfuse_config(self) -> Self:
         if self.LANGFUSE_TRACING_ENABLED:
