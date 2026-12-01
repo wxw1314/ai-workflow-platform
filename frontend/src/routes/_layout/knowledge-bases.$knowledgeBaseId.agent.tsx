@@ -62,9 +62,8 @@ interface ChatMessage {
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? ""
 
-function getAccessToken() {
-  return localStorage.getItem("access_token") || ""
-}
+// 单条回答最大字符数，防止异常流无限累积占用内存
+const MAX_ANSWER_CHARS = 50_000
 
 function createMessageId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -361,7 +360,13 @@ function KnowledgeBaseAgentPage() {
         setMessages((previous) =>
           previous.map((message) =>
             message.id === assistantMessageId
-              ? { ...message, content: message.content + content }
+              ? {
+                  ...message,
+                  content: (message.content + content).slice(
+                    0,
+                    MAX_ANSWER_CHARS,
+                  ),
+                }
               : message,
           ),
         )
@@ -535,18 +540,15 @@ function KnowledgeBaseAgentPage() {
     abortControllerRef.current = controller
 
     try {
-      const token = getAccessToken()
-
       const response = await fetch(
         `${API_BASE_URL}/api/v1/knowledge-bases/${knowledgeBaseId}/agent/stream`,
         {
           method: "POST",
+          // 会话 Token 在 httpOnly Cookie 中，需要携带凭证
+          credentials: "include",
           headers: {
             "Content-Type": "application/json",
             Accept: "text/event-stream",
-            ...(token
-              ? { Authorization: `Bearer ${token}` }
-              : {}),
           },
           body: JSON.stringify({
             session_id: conversationId,
@@ -557,10 +559,13 @@ function KnowledgeBaseAgentPage() {
       )
 
       if (!response.ok) {
-        const responseText = await response.text()
-        throw new Error(
-          responseText || `请求失败：HTTP ${response.status}`,
+        // 不透出后端原始响应体，避免展示内部错误细节
+        console.error(
+          "Agent 请求失败：",
+          response.status,
+          await response.text(),
         )
+        throw new Error(`请求失败：HTTP ${response.status}`)
       }
 
       await readSSEStream(
