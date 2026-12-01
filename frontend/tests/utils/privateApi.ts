@@ -1,12 +1,11 @@
-// Note: the `PrivateService` is only available when generating the client
-// for local environments
-import { PrivateService } from "../../src/client"
+import { UsersService } from "../../src/client"
 import { client } from "../../src/client/client.gen"
 
 client.setConfig({
   baseURL: `${process.env.VITE_API_URL}`,
 })
 
+// /private/users/ 已删除（EC-001 P0-3），改用公开注册接口创建测试用户
 export const createUser = async ({
   email,
   password,
@@ -14,11 +13,10 @@ export const createUser = async ({
   email: string
   password: string
 }) => {
-  const response = await PrivateService.createUser({
+  const response = await UsersService.registerUser({
     body: {
       email,
       password,
-      is_verified: true,
       full_name: "Test User",
     },
   })
