@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { conversationsCreateConversationData, conversationsCreateConversationErrors, conversationsCreateConversationResponses, conversationsDeleteConversationData, conversationsDeleteConversationErrors, conversationsDeleteConversationResponses, conversationsReadConversationData, conversationsReadConversationErrors, conversationsReadConversationMessagesData, conversationsReadConversationMessagesErrors, conversationsReadConversationMessagesResponses, conversationsReadConversationResponses, conversationsReadConversationsData, conversationsReadConversationsErrors, conversationsReadConversationsResponses, conversationsUpdateConversationData, conversationsUpdateConversationErrors, conversationsUpdateConversationResponses, documentsProcessDocumentEndpointData, documentsProcessDocumentEndpointErrors, documentsProcessDocumentEndpointResponses, documentsReadDocumentChunksData, documentsReadDocumentChunksErrors, documentsReadDocumentChunksResponses, documentsReadDocumentData, documentsReadDocumentErrors, documentsReadDocumentResponses, documentsReadDocumentsData, documentsReadDocumentsErrors, documentsReadDocumentsResponses, documentsRemoveDocumentData, documentsRemoveDocumentErrors, documentsRemoveDocumentResponses, documentsUploadDocumentData, documentsUploadDocumentErrors, documentsUploadDocumentResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, knowledgeBaseAgentRunKnowledgeBaseAgentData, knowledgeBaseAgentRunKnowledgeBaseAgentErrors, knowledgeBaseAgentRunKnowledgeBaseAgentResponses, knowledgeBaseAgentStreamKnowledgeBaseAgentData, knowledgeBaseAgentStreamKnowledgeBaseAgentErrors, knowledgeBaseAgentStreamKnowledgeBaseAgentResponses, knowledgeBaseAskKnowledgeBaseData, knowledgeBaseAskKnowledgeBaseErrors, knowledgeBaseAskKnowledgeBaseResponses, knowledgeBasesCreateKnowledgeBaseData, knowledgeBasesCreateKnowledgeBaseErrors, knowledgeBasesCreateKnowledgeBaseResponses, knowledgeBasesDeleteKnowledgeBaseData, knowledgeBasesDeleteKnowledgeBaseErrors, knowledgeBasesDeleteKnowledgeBaseResponses, knowledgeBaseSearchKnowledgeBaseData, knowledgeBaseSearchKnowledgeBaseErrors, knowledgeBaseSearchKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBaseData, knowledgeBasesReadKnowledgeBaseErrors, knowledgeBasesReadKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBasesData, knowledgeBasesReadKnowledgeBasesErrors, knowledgeBasesReadKnowledgeBasesResponses, knowledgeBasesUpdateKnowledgeBaseData, knowledgeBasesUpdateKnowledgeBaseErrors, knowledgeBasesUpdateKnowledgeBaseResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { conversationsCreateConversationData, conversationsCreateConversationErrors, conversationsCreateConversationResponses, conversationsDeleteConversationData, conversationsDeleteConversationErrors, conversationsDeleteConversationResponses, conversationsReadConversationData, conversationsReadConversationErrors, conversationsReadConversationMessagesData, conversationsReadConversationMessagesErrors, conversationsReadConversationMessagesResponses, conversationsReadConversationResponses, conversationsReadConversationsData, conversationsReadConversationsErrors, conversationsReadConversationsResponses, conversationsUpdateConversationData, conversationsUpdateConversationErrors, conversationsUpdateConversationResponses, documentsProcessDocumentEndpointData, documentsProcessDocumentEndpointErrors, documentsProcessDocumentEndpointResponses, documentsReadDocumentChunksData, documentsReadDocumentChunksErrors, documentsReadDocumentChunksResponses, documentsReadDocumentData, documentsReadDocumentErrors, documentsReadDocumentResponses, documentsReadDocumentsData, documentsReadDocumentsErrors, documentsReadDocumentsResponses, documentsRemoveDocumentData, documentsRemoveDocumentErrors, documentsRemoveDocumentResponses, documentsUploadDocumentData, documentsUploadDocumentErrors, documentsUploadDocumentResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, knowledgeBaseAgentRunKnowledgeBaseAgentData, knowledgeBaseAgentRunKnowledgeBaseAgentErrors, knowledgeBaseAgentRunKnowledgeBaseAgentResponses, knowledgeBaseAgentStreamKnowledgeBaseAgentData, knowledgeBaseAgentStreamKnowledgeBaseAgentErrors, knowledgeBaseAgentStreamKnowledgeBaseAgentResponses, knowledgeBaseAskKnowledgeBaseData, knowledgeBaseAskKnowledgeBaseErrors, knowledgeBaseAskKnowledgeBaseResponses, knowledgeBasesCreateKnowledgeBaseData, knowledgeBasesCreateKnowledgeBaseErrors, knowledgeBasesCreateKnowledgeBaseResponses, knowledgeBasesDeleteKnowledgeBaseData, knowledgeBasesDeleteKnowledgeBaseErrors, knowledgeBasesDeleteKnowledgeBaseResponses, knowledgeBaseSearchKnowledgeBaseData, knowledgeBaseSearchKnowledgeBaseErrors, knowledgeBaseSearchKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBaseData, knowledgeBasesReadKnowledgeBaseErrors, knowledgeBasesReadKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBasesData, knowledgeBasesReadKnowledgeBasesErrors, knowledgeBasesReadKnowledgeBasesResponses, knowledgeBasesUpdateKnowledgeBaseData, knowledgeBasesUpdateKnowledgeBaseErrors, knowledgeBasesUpdateKnowledgeBaseResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginLogoutData, loginLogoutResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -34,6 +34,22 @@ export class LoginService {
                 'Content-Type': 'application/x-www-form-urlencoded',
                 ...options.headers
             }
+        });
+    }
+    
+    /**
+     * Logout
+     *
+     * 清除浏览器会话 Cookie。
+     *
+     * Cookie 认证本身依赖 httpOnly Cookie，登出只需清除；Token 为无状态 JWT，
+     * 服务端吊销由改密递增 token_version 实现。
+     */
+    public static logout<ThrowOnError extends boolean = true>(options?: Options<loginLogoutData, ThrowOnError>) {
+        return (options?.client ?? client).post<loginLogoutResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            url: '/api/v1/login/logout',
+            ...options
         });
     }
     
@@ -668,25 +684,6 @@ export class ConversationsService {
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/conversations/{conversation_id}/messages',
             ...options
-        });
-    }
-}
-
-export class PrivateService {
-    /**
-     * Create User
-     *
-     * Create a new user.
-     */
-    public static createUser<ThrowOnError extends boolean = true>(options: Options<privateCreateUserData, ThrowOnError>) {
-        return (options.client ?? client).post<privateCreateUserResponses, privateCreateUserErrors, ThrowOnError>({
-            responseType: 'json',
-            url: '/api/v1/private/users/',
-            ...options,
-            headers: {
-                'Content-Type': 'application/json',
-                ...options.headers
-            }
         });
     }
 }
