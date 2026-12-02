@@ -17,6 +17,9 @@
 | `backend/app/models.py` | 用户/Item/知识库/文档/chunk/会话模型与 Schema；末尾注册电商模型 import | 身份 + 知识库 + 电商注册 | EC-003/004 | 2026-12-02 |
 | `backend/app/models_ecommerce.py` | 13 张电商表、10 枚举、`EcommerceBase`/`MutableEcommerceBase`、`enum_column`/`currency_column` | products/sales/competitors | EC-002/003/004 | 2026-12-02 |
 | `backend/app/domains/__init__.py` | 电商领域模块包边界；新电商业务逻辑放 `app/domains/<domain>/` | 电商架构 | EC-004 | 2026-12-02 |
+| `backend/app/domains/products/service.py` | 商品域 Service：CRUD、分页筛选、SKU 唯一、软删归档 | 电商 / 商品 | EC-010 | 2026-12-02 |
+| `backend/app/domains/products/schemas.py` | 商品 API Schema（Create/Update/Public/列表） | 电商 / 商品 | EC-010 | 2026-12-02 |
+| `backend/app/api/routes/products.py` | 商品 CRUD 路由（DELETE=归档软删） | 电商 / 商品 | EC-010 | 2026-12-02 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
 | `backend/app/services/agent_service.py` | LangGraph ReAct Agent、`search_knowledge_base` Tool、SSE 事件流、历史截断、Langfuse 配置 | Agent / RAG | EC-004 | 2026-12-02 |

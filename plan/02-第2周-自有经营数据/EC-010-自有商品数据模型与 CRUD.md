@@ -4,7 +4,7 @@
 - **所属阶段：** 第2周
 - **优先级：** P0
 - **依赖：** EC-003, EC-004
-- **状态：** 未开始
+- **状态：** 已实施，待验收
 
 ## 1. 目标与用户价值
 
@@ -65,9 +65,20 @@ CRUD、分页上限、跨租户 IDOR、唯一约束和迁移测试。
 ## 12. 验收记录
 
 - 实际修改：
+  - 新增 `backend/app/domains/products/__init__.py`
+  - 新增 `backend/app/domains/products/schemas.py`（ProductCreate/Update/Public/sPublic）
+  - 新增 `backend/app/domains/products/service.py`（create/get/list/update/archive，DuplicateSKUError/ProductNotFoundError）
+  - 新增 `backend/app/api/routes/products.py`（POST/GET list/GET detail/PATCH/DELETE=归档）
+  - 修改 `backend/app/api/main.py`（注册 products router）
+  - 新增 `backend/tests/ecommerce/test_products_api.py`（9 个测试）
+  - 无数据库迁移（模型与表已存在于 EC-003）
 - 测试结果：
+  - `pytest tests/ecommerce/test_products_api.py`：9 passed
+  - `pytest tests/`：120 passed，无回归
 - 未解决问题：
-- 验收结论：
+  - ProductCost 子资源 API 未实现（EC-010 范围未明确要求独立端点，成本字段通过商品详情返回）
+  - OpenAPI SDK 未重新生成（无前端消费需求，可在前端接入时生成）
+- 验收结论：待用户确认
 
 ## 阶段拆分评估（执行前）
 
