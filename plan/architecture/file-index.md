@@ -24,7 +24,10 @@
 | `backend/app/domains/sales/schemas.py` | 订单导入输入、导入报告、订单只读输出 Schema（不含 customer_ref） | 电商 / 销售 | EC-011 | 2026-12-02 |
 | `backend/app/api/routes/orders.py` | 订单只读路由（列表、详情含明细，跨租户 404） | 电商 / 销售 | EC-011 | 2026-12-02 |
 | `backend/scripts/seed_orders.py` | 演示订单 seed（is_demo=True，幂等；依赖 seed_products.py） | 电商 / 销售 | EC-011 | 2026-12-02 |
-| `plan/architecture/sales-metric-definitions.md` | 销售统计口径：状态计入规则、部分退款、金额币种、导入规则 | 电商 / 销售 | EC-011 | 2026-12-02 |
+| `plan/architecture/sales-metric-definitions.md` | 销售统计口径：状态计入规则、部分退款、金额币种、导入规则；EC-012 追加日指标口径 | 电商 / 销售 | EC-011/012 | 2026-12-02 |
+| `backend/app/domains/sales/metrics_service.py` | 日指标 Service：业务日换算、范围校验、NULL 汇总、按币种汇总、幂等导入 | 电商 / 销售 | EC-012 | 2026-12-02 |
+| `backend/app/domains/sales/metrics_schemas.py` | 日指标导入、导入报告、查询与汇总输出 Schema | 电商 / 销售 | EC-012 | 2026-12-02 |
+| `backend/app/api/routes/product_metrics.py` | 日指标只读路由（列表、汇总，跨租户 404，范围非法 422） | 电商 / 销售 | EC-012 | 2026-12-02 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
 | `backend/app/services/agent_service.py` | LangGraph ReAct Agent、`search_knowledge_base` Tool、SSE 事件流、历史截断、Langfuse 配置 | Agent / RAG | EC-004 | 2026-12-02 |

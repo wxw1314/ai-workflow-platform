@@ -53,3 +53,34 @@
 - 演示数据集：EC-016。
 - 销售与商品表现 API：EC-017。
 - `conversion_rate`、`units_sold` 与订单明细的对账口径：EC-015 确认。
+
+# 商品日指标口径（EC-012）
+
+> 状态：**已定（2026-12-02，用户确认）**。代码依据：`backend/app/domains/sales/metrics_service.py`；测试依据：`backend/tests/ecommerce/test_product_daily_metrics_rules.py`、`test_product_daily_metrics_service.py`、`test_product_daily_metrics_api.py`。
+
+## 8. 日期归属与时区
+
+- `metric_date` 为业务日，按 `settings.SHOP_TIMEZONE`（默认 `Asia/Shanghai`）切日；时间戳仍存 UTC。
+- 函数：`business_date(ts, tz_name=None)`，入参必须带时区，naive datetime 抛 `ValueError`。
+- 例：UTC 2026-11-01 15:59:59 属于 11-01，UTC 16:00:00 属于上海 11-02。
+
+## 9. 日指标性质与 NULL 规则
+
+- `product_daily_metrics` 是原始事实表，由导入写入；聚合在查询层实时计算，不落派生表，也不由订单重算（对账见 EC-015）。
+- NULL 表示数据缺失，不等于 0。缺失的流量数据不得填 0；0 是已知值。
+- 汇总只累加已知值，并返回每个指标的 `known_days`；区间内某指标全部缺失时 `total` 为 `null`。
+- 区间内没有任何数据的日期不补行；`days_in_range` 为闭区间天数。
+
+## 10. 币种、转化率与退款
+
+- 汇总按币种分组，不跨币种合并。
+- 不汇总 `conversion_rate`，只返回已存储值；汇总口径留给 EC-015。
+- 汇总包含 visits、orders、units_sold、revenue、refund_amount。
+- `refund_amount` 允许负值（退款调整），原值计入合计，并返回 `negative_refund_days`；不取绝对值、不截断。导入时负值生成 warning。
+
+## 11. 查询与导入规则
+
+- 查询：先按 `owner_id` 校验商品归属，跨租户返回 404；日期跨度上限 366 天（闭区间），起止颠倒返回 422；分页上限 100。
+- 导入幂等键：`(owner_id, product_id, metric_date)`，已存在则跳过，不覆盖；商品按 `(owner_id, platform, sku)` 查找。
+- 单行失败只拒绝该行；`conversion_rate` 非空要求 `visits > 0`；单次上限 1000 行。
+- 数据库不保证 `product_daily_metrics.owner_id` 与 `products.owner_id` 一致，由 Service 保证。
