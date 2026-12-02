@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     # 60 minutes * 24 hours = 1 day
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
     FRONTEND_HOST: str = "http://localhost:5173"
+    # 业务日归属时区（日指标 metric_date 按此换算，时间仍存 UTC）
+    SHOP_TIMEZONE: str = "Asia/Shanghai"
 
     # 浏览器会话使用 httpOnly Cookie，避免 Token 暴露给 JS
     AUTH_COOKIE_NAME: str = "access_token"

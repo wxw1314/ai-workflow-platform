@@ -364,3 +364,7 @@ class ConversationsPublic(SQLModel):
 class ConversationMessagePublic(SQLModel):
     type: str
     content: str
+
+
+# 电商领域模型（EC-003）注册到同一 Metadata，供 Alembic autogenerate 识别
+import app.models_ecommerce  # noqa: E402,F401
