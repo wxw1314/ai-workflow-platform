@@ -20,6 +20,11 @@
 | `backend/app/domains/products/service.py` | 商品域 Service：CRUD、分页筛选、SKU 唯一、软删归档 | 电商 / 商品 | EC-010 | 2026-12-02 |
 | `backend/app/domains/products/schemas.py` | 商品 API Schema（Create/Update/Public/列表） | 电商 / 商品 | EC-010 | 2026-12-02 |
 | `backend/app/api/routes/products.py` | 商品 CRUD 路由（DELETE=归档软删） | 电商 / 商品 | EC-010 | 2026-12-02 |
+| `backend/app/domains/sales/service.py` | 销售域 Service：销售口径常量、净额折算、幂等订单导入、带 owner 过滤的只读查询 | 电商 / 销售 | EC-011 | 2026-12-02 |
+| `backend/app/domains/sales/schemas.py` | 订单导入输入、导入报告、订单只读输出 Schema（不含 customer_ref） | 电商 / 销售 | EC-011 | 2026-12-02 |
+| `backend/app/api/routes/orders.py` | 订单只读路由（列表、详情含明细，跨租户 404） | 电商 / 销售 | EC-011 | 2026-12-02 |
+| `backend/scripts/seed_orders.py` | 演示订单 seed（is_demo=True，幂等；依赖 seed_products.py） | 电商 / 销售 | EC-011 | 2026-12-02 |
+| `plan/architecture/sales-metric-definitions.md` | 销售统计口径：状态计入规则、部分退款、金额币种、导入规则 | 电商 / 销售 | EC-011 | 2026-12-02 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
 | `backend/app/services/agent_service.py` | LangGraph ReAct Agent、`search_knowledge_base` Tool、SSE 事件流、历史截断、Langfuse 配置 | Agent / RAG | EC-004 | 2026-12-02 |
