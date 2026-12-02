@@ -9,6 +9,7 @@ from app.api.routes import (
     knowledge_base_search,
     knowledge_bases,
     login,
+    products,
     users,
     utils,
 )
@@ -24,3 +25,4 @@ api_router.include_router(knowledge_base_search.router)
 api_router.include_router(knowledge_base_ask.router)
 api_router.include_router(knowledge_base_agent.router)
 api_router.include_router(conversations.router)
+api_router.include_router(products.router)
