@@ -1,14 +1,58 @@
 # 代码文件索引
 
-> 这是定位入口，不是完整文件清单。只收录已核验且对后续开发有复用价值的文件。不得为了填满表格而全仓库罗列。
+> 定位入口，不是完整文件清单。只收录已核验且对后续开发有复用价值的文件。全量来自 2026-12-02 当前仓库检查。
 
-| 相对路径 | 职责 | 关联领域/能力 | 关联 EC | 最近核验 | 备注 |
-|---|---|---|---|---|---|
-| 待 EC-004-A 核验 | | | | | |
+## 后端
+
+| 相对路径 | 职责 | 关联领域/能力 | 关联 EC | 最近核验 |
+| --- | --- | --- | --- | --- |
+| `backend/app/main.py` | FastAPI 应用、lifespan、CORS、请求日志、Langfuse/Checkpointer 生命周期 | 基础设施 | EC-003/004 | 2026-12-02 |
+| `backend/app/api/main.py` | `api_router` 聚合所有路由 | 基础设施 | EC-004 | 2026-12-02 |
+| `backend/app/api/deps.py` | 认证依赖：`SessionDep`/`AsyncSessionDep`/`CurrentUser`/`CurrentUserAsync`/superuser；JWT+Cookie 取 token | 身份与权限 | EC-004 | 2026-12-02 |
+| `backend/app/core/config.py` | Pydantic Settings（DB/LLM/Milvus/Langfuse/限流/Cookie/SHOP_TIMEZONE） | 基础设施 | EC-003/004 | 2026-12-02 |
+| `backend/app/core/db.py` | 同步 `engine` + 异步 `async_engine`/`async_session_maker` | 基础设施 | EC-004 | 2026-12-02 |
+| `backend/app/core/security.py` | JWT 签发/校验、口令哈希（argon2+bcrypt）、auth Cookie | 身份与权限 | EC-004 | 2026-12-02 |
+| `backend/app/core/rate_limit.py` | 进程内滑动窗口限流（按 IP） | 安全 | EC-004 | 2026-12-02 |
+| `backend/app/core/checkpointer.py` | LangGraph `AsyncPostgresSaver` 管理 | Agent / Checkpointer | EC-004 | 2026-12-02 |
+| `backend/app/models.py` | 用户/Item/知识库/文档/chunk/会话模型与 Schema；末尾注册电商模型 import | 身份 + 知识库 + 电商注册 | EC-003/004 | 2026-12-02 |
+| `backend/app/models_ecommerce.py` | 13 张电商表、10 枚举、`EcommerceBase`/`MutableEcommerceBase`、`enum_column`/`currency_column` | products/sales/competitors | EC-002/003/004 | 2026-12-02 |
+| `backend/app/domains/__init__.py` | 电商领域模块包边界；新电商业务逻辑放 `app/domains/<domain>/` | 电商架构 | EC-004 | 2026-12-02 |
+| `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
+| `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
+| `backend/app/services/agent_service.py` | LangGraph ReAct Agent、`search_knowledge_base` Tool、SSE 事件流、历史截断、Langfuse 配置 | Agent / RAG | EC-004 | 2026-12-02 |
+| `backend/app/services/retrieval_service.py` | 三阶段检索 + 错误分类 + 重试；**不校验 owner** | RAG | EC-004 | 2026-12-02 |
+| `backend/app/services/vector_store_service.py` | Milvus 客户端：collection 管理、insert/delete/search（按 KB 过滤） | RAG | EC-004 | 2026-12-02 |
+| `backend/app/services/embedding_service.py` | Embedding 封装 | RAG | EC-004 | 2026-12-02 |
+| `backend/app/services/retry_service.py` | 通用重试（异步/同步，DB 错误分类） | RAG / 基础设施 | EC-004 | 2026-12-02 |
+| `backend/app/services/conversation_service.py` | `build_conversation_thread_id`（用户/KB/会话 → thread_id） | Agent / Checkpointer | EC-004 | 2026-12-02 |
+| `backend/app/services/document_service.py` | 上传校验/落盘/删除（路径逃逸防护） | 知识库 | EC-004 | 2026-12-02 |
+| `backend/app/services/document_processing.py` | 文档处理编排 | 知识库 | EC-004 | 2026-12-02 |
+| `backend/app/api/routes/knowledge_base_agent.py` | Agent 非流式 + SSE 流式端点；KB/会话归属校验；限流 | Agent / SSE | EC-004 | 2026-12-02 |
+| `backend/app/api/routes/knowledge_bases.py` | KB CRUD（router prefix 风格） | 知识库 | EC-004 | 2026-12-02 |
+| `backend/app/api/routes/conversations.py` | 会话 CRUD；Router 内直接查 KB 归属（耦合点） | 知识库 / Agent | EC-004 | 2026-12-02 |
+| `backend/app/api/routes/documents.py` | 文档上传/列表/删除/切片查询 | 知识库 | EC-004 | 2026-12-02 |
+| `backend/app/api/routes/users.py` | 用户注册/资料/改密/删除（token_version 自增） | 身份与权限 | EC-004 | 2026-12-02 |
+| `backend/app/api/routes/login.py` | 登录/找回/重置 | 身份与权限 | EC-004 | 2026-12-02 |
+| `backend/app/alembic/versions/e87e0cb945d5_add_ecommerce_tables.py` | 电商建表迁移（当前 head） | 电商数据 | EC-003/004 | 2026-12-02 |
+| `backend/tests/ecommerce/test_constraints.py` | 17 个数据库约束测试（直连 DB） | 电商数据 | EC-003/004 | 2026-12-02 |
+| `backend/tests/ecommerce/test_owner_isolation.py` | owner 隔离验证：反面证明无过滤时跨用户可见；正面证明过滤后隔离正确 | 电商数据 / 权限 | EC-004 | 2026-12-02 |
+| `backend/tests/ecommerce/test_dependency_direction.py` | 静态依赖检查：services 不 import app.api、crud.py 无电商模型、domains 包存在 | 架构约束 | EC-004 | 2026-12-02 |
+| `backend/tests/ecommerce/test_session_boundary.py` | 同步/异步会话边界：短生命周期同步 Session + `asyncio.to_thread` 机制验证 | 架构约束 | EC-004 | 2026-12-02 |
+| `backend/tests/conftest.py` | 测试夹具：DB 初始化、超管密码同步、按 ID 清理、Cookie 重置 | 测试基础设施 | EC-004 | 2026-12-02 |
+| `backend/scripts/test.sh` | 测试入口 | 测试 | EC-004 | 2026-12-02 |
+
+## 前端
+
+| 相对路径 | 职责 | 关联领域/能力 | 关联 EC | 最近核验 |
+| --- | --- | --- | --- | --- |
+| `frontend/openapi-ts.config.ts` | OpenAPI SDK 生成配置（byTags、static） | 前端基础设施 | EC-004 | 2026-12-02 |
+| `frontend/src/client/` | 生成物：`sdk.gen.ts`/`types.gen.ts`/`core/serverSentEvents.gen.ts`，**禁止手改** | 前端基础设施 | EC-004 | 2026-12-02 |
+| `frontend/src/routes/_layout/knowledge-bases.$knowledgeBaseId.agent.tsx` | Agent 对话页，消费 SSE | Agent / SSE | EC-004 | 2026-12-02 |
+| `frontend/src/routes/_layout/workflows.tsx` | React Flow 画布演示，**无后端** | 前端遗留 | EC-004 | 2026-12-02 |
+| `frontend/src/components/Workflow/` | 画布节点/配置面板组件 | 前端遗留 | EC-004 | 2026-12-02 |
 
 ## 更新规则
 
 - 新增、删除、移动或职责变化时更新对应条目。
-- 记录仓库相对路径，不记录个人机器的绝对路径。
-- 文件路径来自当前仓库实际检查，不得从计划示例推测。
-- 每个 EC 只需检查本任务涉及的索引项及其调用方。
+- 只记录仓库相对路径；不记录个人机器绝对路径。
+- 路径必须来自当前仓库检查，不得从计划示例推测。
