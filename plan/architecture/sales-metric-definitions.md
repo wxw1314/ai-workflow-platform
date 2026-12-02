@@ -84,3 +84,33 @@
 - 导入幂等键：`(owner_id, product_id, metric_date)`，已存在则跳过，不覆盖；商品按 `(owner_id, platform, sku)` 查找。
 - 单行失败只拒绝该行；`conversion_rate` 非空要求 `visits > 0`；单次上限 1000 行。
 - 数据库不保证 `product_daily_metrics.owner_id` 与 `products.owner_id` 一致，由 Service 保证。
+
+# 库存快照口径（EC-013）
+
+> 状态：**已定（2026-12-02，用户确认）**。代码依据：`backend/app/domains/sales/inventory_service.py`；测试依据：`backend/tests/ecommerce/test_inventory_rules.py`、`test_inventory_service.py`、`test_inventory_api.py`。
+
+## 12. 库存的性质与未知/零库存语义
+
+- `inventory_snapshots` 是时间点事实，只追加不覆盖，无 `updated_at`。
+- `quantity_on_hand` 为 NULL 表示库存未知，0 是已知的零库存，二者不得混淆；数量必须为整数且 ≥ 0，不允许负库存（数据库 CHECK 与 Schema 双重保证）。
+- 缺失的时间点不补行。
+
+## 13. 当前库存
+
+- 当前库存 = `observed_at <= as_of`（默认当前时间）的最新一条快照；乱序到达按 `observed_at` 排序，晚到的旧快照不改变当前库存。
+- 状态：`known`（含 0）、`unknown`（最新快照数量为 NULL）、`no_data`（无快照）。
+- 最新快照为 NULL 时返回 `unknown`，不回退成 0，同时附 `last_known_quantity` 与 `last_known_observed_at` 供参考，不替代当前库存。
+
+## 14. 采集延迟
+
+- 延迟 = `collected_at - observed_at`；超过 `DELAY_THRESHOLD`（24 小时）标记 `delayed`，恰好等于阈值仍为 `on_time`；采集早于观测不算延迟。
+- `collected_at` 缺失时标记 `unknown`，延迟秒数为 `null`，不当作 0。
+- 函数：`classify_delay`，入参必须带时区。
+
+## 15. 查询与导入规则
+
+- 查询：先按 `owner_id` 校验商品归属，跨租户返回 404；历史查询为半开区间 `[start, end)`，必须带时区，`end` 晚于 `start`，跨度上限 366 天，否则返回 422；分页上限 100。
+- 导入幂等键：`(owner_id, product_id, observed_at)`，已存在则跳过，不覆盖；若数量或仓库与已存记录不同，在报告 `conflicts` 中标记，不更新。商品按 `(owner_id, platform, sku)` 查找。
+- `warehouse` 不在唯一键内，仅作记录字段；多仓汇总与唯一键调整留待后续评估。
+- `observed_at` 缺时区或晚于当前时间超过 `FUTURE_TOLERANCE`（5 分钟）则拒绝该行；单行失败只拒绝该行；单次上限 1000 行。
+- 数据库不保证 `inventory_snapshots.owner_id` 与 `products.owner_id` 一致，由 Service 保证。
