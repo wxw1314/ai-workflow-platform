@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     conversations,
     documents,
+    inventory,
     items,
     knowledge_base_agent,
     knowledge_base_ask,
@@ -30,3 +31,4 @@ api_router.include_router(conversations.router)
 api_router.include_router(products.router)
 api_router.include_router(orders.router)
 api_router.include_router(product_metrics.router)
+api_router.include_router(inventory.router)
