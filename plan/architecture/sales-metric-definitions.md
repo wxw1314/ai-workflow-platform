@@ -143,3 +143,49 @@
 - `owner_id` 只取认证用户；商品和促销先校验归属，跨租户返回 404。商品维度查询同时用 `promotions.owner_id` 和 `promotion_products.owner_id` 过滤。
 - 数据库保证 `promotion_products.owner_id` 与 `promotions.owner_id`、`products.owner_id` 一致（2026-12-03 迁移 `a7c3d9e1f2b4`）：`products`、`promotions` 各有 `UNIQUE(id, owner_id)`，关联表用复合外键 `(promotion_id, owner_id)`、`(product_id, owner_id)` 引用它们，均为 `ON DELETE CASCADE`。owner 不一致的关联行在插入时即被数据库拒绝；Service 的 owner 双重过滤保留为纵深防御。
 - `promotion_products` 已有以 `product_id` 开头的索引 `ix_promotion_products_product_id`，按商品查询可走该索引。
+
+# 销售指标聚合与对比（EC-015）
+
+> 状态：**已定（2026-12-03，用户确认）**。代码依据：`backend/app/domains/sales/stats_service.py`；测试依据：`backend/tests/ecommerce/test_sales_stats_rules.py`、`test_sales_stats_service.py`、`test_sales_stats_api.py`。
+
+## 20. 聚合数据源与计算规则
+
+- **数据源：** `orders` + `order_items`，仅计入 `SALES_COUNTED_STATUSES`（`paid` / `shipped` / `completed`）。
+- **销售额：** 各明细 `net_line_amount` 之和，复用 EC-011 的 `net_line_amount` 函数（ROUND_HALF_UP 到分）。
+- **销量：** 各明细净数量 `(quantity - refund_quantity)` 之和。
+- **订单数：** 计入口径的不重复订单数（`COUNT(DISTINCT order_id)`）。
+- **日期归属：** 入参为业务日闭区间 `[date_from, date_to]`，按 `SHOP_TIMEZONE` 转为 UTC 半开区间 `[date_from 00:00, date_to+1 00:00)` 匹配 `orders.ordered_at`，与 EC-012 日切逻辑一致。
+- **币种：** 聚合结果取第一个明细的 `currency`；无订单时默认 `CNY`。同一商品不跨币种聚合（由 EC-011 导入保证单一商品单一币种）。
+
+## 21. 变化率与零除处理
+
+- **变化率公式：** `(current - base) / base`，精度 4 位小数。
+- **零除处理：** `base = 0` 时返回 `{"status": "not_computable", "value": null}`，不填充 0 或无穷。
+- **缺失处理：** base 期无订单（销售额/销量/订单数为 0）时，变化率同样返回 `not_computable`。
+- **负值：** 允许负值参与计算（退款场景可能出现），如 base = -10，current = -5，变化率 = -0.5。
+
+## 22. 双期对比与区间重叠
+
+- **重叠判断：** 两个闭区间 `[base_from, base_to]` 与 `[current_from, current_to]` 重叠条件：`base_from <= current_to AND current_from <= base_to`；首尾恰好相接不算重叠。
+- **默认拒绝：** 区间重叠时 `compare_sales` 抛 `DateRangeError`（返回 422），除非调用方显式传 `allow_overlap=True`。
+- **重叠警告：** `allow_overlap=True` 时仍计算，但在 `comparison_note` 中附加 `"Warning: base and current periods overlap; comparison may be misleading."`。
+
+## 23. 覆盖率与缺失提示
+
+- **days_in_range：** 闭区间天数 `(date_to - date_from).days + 1`。
+- **days_with_orders：** 区间内有计入销售订单的不重复业务日数（按 `SHOP_TIMEZONE` 切日）。
+- **missing_note：** `days_with_orders < days_in_range` 时生成，格式：`"{missing_days} day(s) in range have no sales orders for this product."`；全覆盖时为 `null`。
+- **不补零：** 缺失的日期不补行；无订单时三项指标均为 0，但 `days_with_orders = 0`。
+
+## 24. 权限与查询边界
+
+- **租户隔离：** 先按 `owner_id` 校验商品归属（调用 `get_product`），跨租户抛 `ProductNotFoundError`（返回 404）。
+- **日期范围：** 单期最长 366 天（闭区间），起止颠倒或超限抛 `DateRangeError`（返回 422）。
+- **性能保护：** 聚合查询带 `owner_id` + `product_id` + `status IN (...)` + `ordered_at` 范围过滤，走 `ix_orders_owner_ordered_at` 和 `ix_orders_owner_status` 索引。
+- **口径说明：** 响应自带 `metric_definition` 字段，说明聚合源、净额与净数量计算规则。
+
+## 25. 不在 EC-015 范围
+
+- **商品维度批量聚合：** 单次只聚合一个商品；多商品聚合留给 EC-017。
+- **转化率汇总：** 只聚合订单维度指标；`conversion_rate` 汇总口径留给后续 EC。
+- **日指标对账：** `product_daily_metrics` 与订单明细的对账留给后续 EC。

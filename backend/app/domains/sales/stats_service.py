@@ -22,9 +22,6 @@ from sqlmodel import Session, select
 from app.core.config import settings
 from app.domains.products.service import get_product
 from app.domains.sales.metrics_service import DateRangeError, validate_range
-from app.domains.sales.schemas import (
-    CURRENCY_PATTERN,  # noqa: F401 — re-used for reference
-)
 from app.domains.sales.service import SALES_COUNTED_STATUSES, net_line_amount
 from app.domains.sales.stats_schemas import AggregateSales, ChangeRate, CompareSales
 from app.models_ecommerce import Order, OrderItem
