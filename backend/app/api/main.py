@@ -13,6 +13,7 @@ from app.api.routes import (
     orders,
     product_metrics,
     products,
+    promotions,
     users,
     utils,
 )
@@ -32,3 +33,4 @@ api_router.include_router(products.router)
 api_router.include_router(orders.router)
 api_router.include_router(product_metrics.router)
 api_router.include_router(inventory.router)
+api_router.include_router(promotions.router)
