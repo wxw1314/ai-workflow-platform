@@ -14,6 +14,7 @@ from app.api.routes import (
     product_metrics,
     products,
     promotions,
+    sales_performance,
     sales_stats,
     users,
     utils,
@@ -36,3 +37,4 @@ api_router.include_router(product_metrics.router)
 api_router.include_router(inventory.router)
 api_router.include_router(promotions.router)
 api_router.include_router(sales_stats.router)
+api_router.include_router(sales_performance.router)
