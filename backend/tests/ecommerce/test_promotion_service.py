@@ -8,6 +8,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app import crud
@@ -195,15 +196,22 @@ def test_cross_tenant_isolation(db: Session, users) -> None:
     assert list_promotions(session=db, owner_id=b.id)[1] == 0
 
 
-def test_inconsistent_owner_rows_do_not_leak(db: Session, users) -> None:
+def test_inconsistent_owner_rows_rejected_by_database(db: Session, users) -> None:
+    # 复合外键 (promotion_id, owner_id) / (product_id, owner_id) 使数据库直接拒绝
+    # owner 不一致的关联行；Service 的 owner 双重过滤保留为纵深防御
     a, b = users
     product = _product(db, a)
     foreign_promo = _promo(db, b, T0, T0 + 2 * D)
-    # b 的促销被关联到 a 的商品：不论关联行 owner 写谁，a 的查询都看不到
-    _link(db, b, foreign_promo, product)
-    assert _query(db, a, product, T0, T0 + 2 * D).count == 0
+    # b 的促销关联到 a 的商品：不论关联行 owner 写谁，都违反其中一个复合外键
+    for link_owner in (a, b):
+        with pytest.raises(IntegrityError):
+            _link(db, link_owner, foreign_promo, product)
+        db.rollback()
     own_promo = _promo(db, a, T0, T0 + 2 * D)
-    _link(db, b, own_promo, product)
+    # 关联行 owner 写成 b：与促销和商品的 owner 都不一致
+    with pytest.raises(IntegrityError):
+        _link(db, b, own_promo, product)
+    db.rollback()
     assert _query(db, a, product, T0, T0 + 2 * D).count == 0
 
 

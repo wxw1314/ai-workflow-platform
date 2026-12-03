@@ -390,6 +390,116 @@ def test_promotion_product_unique_pair(db: Session, owner: User) -> None:
     db.rollback()
 
 
+def make_promotion(db: Session, owner: User, *, name: str = "活动") -> Promotion:
+    promo = Promotion(
+        owner_id=owner.id,
+        name=name,
+        status=PromotionStatus.active,
+        discount_type=PromotionDiscountType.percent_off,
+        discount_value=Decimal("85.00"),
+        starts_at=BASE_TIME,
+        source_type=SourceType.manual,
+    )
+    db.add(promo)
+    db.commit()
+    db.refresh(promo)
+    return promo
+
+
+def test_promotion_product_owner_must_match(db: Session, owner: User) -> None:
+    """EC-014 补充：复合外键使关联行 owner 必须与促销、商品的 owner 一致。"""
+    other = crud.create_user(
+        session=db,
+        user_create=UserCreate(
+            email=f"ec014-owner-{datetime.now(UTC).timestamp()}@example.com",
+            password="password12345",
+        ),
+    )
+    other_id = other.id
+    try:
+        product = make_product(db, owner, sku="SKU-OWNER-CHECK")
+        own_promo = make_promotion(db, owner, name="自有促销")
+        foreign_promo = make_promotion(db, other, name="他人促销")
+        product_id, own_promo_id, foreign_promo_id = (
+            product.id, own_promo.id, foreign_promo.id
+        )
+        owner_id = owner.id
+        cases = [
+            # (关联行 owner, 促销, 商品)：每种组合都应违反某个复合外键
+            (owner_id, foreign_promo_id, product_id),
+            (other_id, foreign_promo_id, product_id),
+            (other_id, own_promo_id, product_id),
+        ]
+        for link_owner, promo_id, prod_id in cases:
+            db.add(
+                PromotionProduct(
+                    owner_id=link_owner, promotion_id=promo_id, product_id=prod_id
+                )
+            )
+            with pytest.raises(IntegrityError):
+                db.commit()
+            db.rollback()
+        # 三者 owner 一致时可以正常写入
+        db.add(
+            PromotionProduct(
+                owner_id=owner_id, promotion_id=own_promo_id, product_id=product_id
+            )
+        )
+        db.commit()
+    finally:
+        db.rollback()
+        db.execute(text("DELETE FROM \"user\" WHERE id = :uid"), {"uid": other_id})
+        db.commit()
+
+
+def test_promotion_products_product_id_index_exists(db: Session) -> None:
+    row = db.execute(
+        text(
+            "SELECT indexdef FROM pg_indexes"
+            " WHERE tablename = 'promotion_products'"
+            " AND indexname = 'ix_promotion_products_product_id'"
+        )
+    ).first()
+    assert row is not None
+    assert "(product_id)" in row[0]
+
+
+def test_promotion_product_cascades_on_product_and_promotion_delete(
+    db: Session, owner: User
+) -> None:
+    product_a = make_product(db, owner, sku="SKU-CASCADE-A")
+    product_b = make_product(db, owner, sku="SKU-CASCADE-B")
+    promo_a = make_promotion(db, owner, name="级联A")
+    promo_b = make_promotion(db, owner, name="级联B")
+    ids = (product_a.id, product_b.id, promo_a.id, promo_b.id)
+    product_a_id, product_b_id, promo_a_id, promo_b_id = ids
+    db.add(
+        PromotionProduct(
+            owner_id=owner.id, promotion_id=promo_a_id, product_id=product_a_id
+        )
+    )
+    db.add(
+        PromotionProduct(
+            owner_id=owner.id, promotion_id=promo_b_id, product_id=product_b_id
+        )
+    )
+    db.commit()
+
+    def link_count(column: str, value: object) -> int:
+        return db.execute(
+            text(f"SELECT count(*) FROM promotion_products WHERE {column} = :v"),
+            {"v": value},
+        ).scalar_one()
+
+    db.execute(text("DELETE FROM products WHERE id = :pid"), {"pid": product_a_id})
+    db.commit()
+    assert link_count("product_id", product_a_id) == 0
+    assert link_count("promotion_id", promo_b_id) == 1
+    db.execute(text("DELETE FROM promotions WHERE id = :pid"), {"pid": promo_b_id})
+    db.commit()
+    assert link_count("promotion_id", promo_b_id) == 0
+
+
 def test_user_delete_cascades_all_ecommerce_rows(db: Session, owner: User) -> None:
     make_product(db, owner, sku="SKU-CASCADE")
     user_id = owner.id

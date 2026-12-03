@@ -166,6 +166,8 @@ class Product(MutableEcommerceBase, table=True):
     __tablename__ = "products"
     __table_args__ = (
         sa.UniqueConstraint("owner_id", "platform", "sku", name="uq_products_owner_platform_sku"),
+        # 供 promotion_products 复合外键引用，保证关联行 owner 与商品一致
+        sa.UniqueConstraint("id", "owner_id", name="uq_products_id_owner"),
         sa.CheckConstraint("list_price IS NULL OR list_price >= 0", name="ck_products_list_price_non_negative"),
         sa.CheckConstraint(CURRENCY_FORMAT, name="ck_products_currency_format"),
         sa.Index("ix_products_owner_status", "owner_id", "status"),
@@ -340,6 +342,8 @@ class Promotion(MutableEcommerceBase, table=True):
             "ends_at IS NULL OR ends_at > starts_at", name="ck_promotions_time_range"
         ),
         sa.Index("ix_promotions_owner_window", "owner_id", "starts_at", "ends_at"),
+        # 供 promotion_products 复合外键引用，保证关联行 owner 与促销一致
+        sa.UniqueConstraint("id", "owner_id", name="uq_promotions_id_owner"),
     )
 
     name: str = Field(max_length=255, nullable=False)
@@ -361,18 +365,27 @@ class PromotionProduct(SQLModel, table=True):
         sa.UniqueConstraint(
             "promotion_id", "product_id", name="uq_promotion_products_promotion_product"
         ),
+        sa.ForeignKeyConstraint(
+            ["promotion_id", "owner_id"],
+            ["promotions.id", "promotions.owner_id"],
+            ondelete="CASCADE",
+            name="fk_promotion_products_promotion_owner",
+        ),
+        sa.ForeignKeyConstraint(
+            ["product_id", "owner_id"],
+            ["products.id", "products.owner_id"],
+            ondelete="CASCADE",
+            name="fk_promotion_products_product_owner",
+        ),
+        sa.Index("ix_promotion_products_product_id", "product_id"),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     owner_id: uuid.UUID = Field(
         foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
     )
-    promotion_id: uuid.UUID = Field(
-        foreign_key="promotions.id", nullable=False, ondelete="CASCADE"
-    )
-    product_id: uuid.UUID = Field(
-        foreign_key="products.id", nullable=False, ondelete="CASCADE"
-    )
+    promotion_id: uuid.UUID = Field(nullable=False)
+    product_id: uuid.UUID = Field(nullable=False)
 
 
 class Competitor(MutableEcommerceBase, table=True):
