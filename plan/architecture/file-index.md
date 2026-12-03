@@ -37,6 +37,9 @@
 | `backend/app/domains/sales/stats_schemas.py` | 销售统计 Schema：单期聚合、双期对比、变化率、口径说明 | 电商 / 销售 | EC-015 | 2026-12-03 |
 | `backend/app/domains/sales/stats_service.py` | 销售统计 Service：按商品+日期区间聚合销售额/销量/订单数、双期对比及变化率、零除与区间重叠处理 | 电商 / 销售 | EC-015 | 2026-12-03 |
 | `backend/app/api/routes/sales_stats.py` | 销售统计只读路由（单期聚合、双期对比，跨租户 404，区间非法 422） | 电商 / 销售 | EC-015 | 2026-12-03 |
+| `backend/app/domains/sales/demo_dataset.py` | 演示数据集：确定性生成、幂等 seed、重置与环境保护（`is_demo=True`、`source_type=demo`） | 电商 / 演示数据 | EC-016 | 2026-12-03 |
+| `backend/scripts/seed_demo_dataset.py` | 演示数据集命令行入口（`--reset` 需 development 或 `--allow-reset`） | 电商 / 演示数据 | EC-016 | 2026-12-03 |
+| `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
 | `backend/app/services/agent_service.py` | LangGraph ReAct Agent、`search_knowledge_base` Tool、SSE 事件流、历史截断、Langfuse 配置 | Agent / RAG | EC-004 | 2026-12-02 |
