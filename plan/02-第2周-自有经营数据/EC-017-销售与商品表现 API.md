@@ -65,9 +65,22 @@ API 集成测试、跨租户测试、统计值回归测试。
 ## 12. 验收记录
 
 - 实际修改：
+  - 新增 `backend/app/domains/sales/performance_schemas.py`（趋势点、排名、摘要 Schema）
+  - 新增 `backend/app/domains/sales/performance_service.py`（趋势、Top/Bottom 排名、汇总 Service）
+  - 新增 `backend/app/api/routes/sales_performance.py`（三个只读路由）
+  - 新增 `backend/tests/ecommerce/test_sales_performance_service.py`（17 个测试）
+  - 新增 `backend/tests/ecommerce/test_sales_performance_api.py`（14 个测试）
+  - 修改 `backend/app/api/main.py`（注册 sales_performance router）
+  - 修改 `plan/architecture/file-index.md`（新增三个文件条目）
 - 测试结果：
+  - 新增测试：31 passed
+  - 全量 `pytest tests/ecommerce/`：264 passed, 0 failed（基线 233，无回归）
+  - `ruff check`（新增文件）：All checks passed
 - 未解决问题：
-- 验收结论：
+  - 排名接口按订单币种返回，多币种混合时未分币种拆分（与 EC-015 口径一致，留给后续 EC）
+  - OpenAPI SDK 未重新生成，前端接入时按项目流程生成
+  - 所有改动未提交，由用户检查后操作
+- 验收结论：待用户确认
 
 ## 阶段拆分评估（执行前）
 

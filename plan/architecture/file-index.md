@@ -38,6 +38,9 @@
 | `backend/app/domains/sales/stats_service.py` | 销售统计 Service：按商品+日期区间聚合销售额/销量/订单数、双期对比及变化率、零除与区间重叠处理 | 电商 / 销售 | EC-015 | 2026-12-03 |
 | `backend/app/api/routes/sales_stats.py` | 销售统计只读路由（单期聚合、双期对比，跨租户 404，区间非法 422） | 电商 / 销售 | EC-015 | 2026-12-03 |
 | `backend/app/domains/sales/demo_dataset.py` | 演示数据集：确定性生成、幂等 seed、重置与环境保护（`is_demo=True`、`source_type=demo`） | 电商 / 演示数据 | EC-016 | 2026-12-03 |
+| `backend/app/domains/sales/performance_schemas.py` | 销售商品表现 Schema：趋势点、排名条目、汇总摘要 | 电商 / 销售 | EC-017 | 2026-12-03 |
+| `backend/app/domains/sales/performance_service.py` | 商品表现 Service：单商品按天趋势、多商品 Top/Bottom 排名（同值稳定）、全量汇总；复用 EC-015 聚合口径 | 电商 / 销售 | EC-017 | 2026-12-03 |
+| `backend/app/api/routes/sales_performance.py` | 商品表现只读路由（趋势、排名、汇总，跨租户 404，区间/排序非法 422） | 电商 / 销售 | EC-017 | 2026-12-03 |
 | `backend/scripts/seed_demo_dataset.py` | 演示数据集命令行入口（`--reset` 需 development 或 `--allow-reset`） | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
