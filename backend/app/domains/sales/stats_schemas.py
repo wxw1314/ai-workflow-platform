@@ -34,6 +34,7 @@ class AggregateSales(BaseModel):
     total_revenue: Decimal = Field(max_digits=12, decimal_places=2, description="销售额（净额）")
     total_units_sold: int = Field(description="销量（净数量）")
     order_count: int = Field(description="计入销售的订单数")
+    is_demo: bool = Field(default=False, description="是否为演示/模拟商品数据")
     missing_note: str | None = Field(default=None, description="数据缺失说明")
     metric_definition: str = Field(
         default="Aggregated from orders with status in {paid, shipped, completed}. "

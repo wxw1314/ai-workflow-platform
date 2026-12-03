@@ -42,6 +42,7 @@ class ProductPublic(SQLModel):
     list_price: Decimal | None
     currency: str
     sku_code_note: str | None
+    is_demo: bool = False
     created_at: datetime
     updated_at: datetime
 

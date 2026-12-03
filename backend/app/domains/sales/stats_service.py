@@ -74,7 +74,7 @@ def aggregate_sales(
     """
     tz = tz_name or settings.SHOP_TIMEZONE
     days_in_range = validate_range(date_from, date_to)
-    get_product(session=session, owner_id=owner_id, product_id=product_id)
+    product = get_product(session=session, owner_id=owner_id, product_id=product_id)
 
     utc_from, utc_to = _range_to_utc(date_from, date_to, tz)
 
@@ -132,6 +132,7 @@ def aggregate_sales(
         total_revenue=total_revenue,
         total_units_sold=total_units,
         order_count=order_count,
+        is_demo=product.is_demo,
         missing_note=missing_note,
     )
 
