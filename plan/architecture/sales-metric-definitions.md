@@ -141,5 +141,5 @@
 ## 19. 权限与已知缺口
 
 - `owner_id` 只取认证用户；商品和促销先校验归属，跨租户返回 404。商品维度查询同时用 `promotions.owner_id` 和 `promotion_products.owner_id` 过滤。
-- 数据库不保证 `promotion_products.owner_id` 与 `promotions.owner_id`、`products.owner_id` 一致，由 Service 保证。
-- `promotion_products` 没有以 `product_id` 开头的索引，按商品查询当前走唯一索引的非前缀列；数据量增大后需通过迁移补索引。
+- 数据库保证 `promotion_products.owner_id` 与 `promotions.owner_id`、`products.owner_id` 一致（2026-12-03 迁移 `a7c3d9e1f2b4`）：`products`、`promotions` 各有 `UNIQUE(id, owner_id)`，关联表用复合外键 `(promotion_id, owner_id)`、`(product_id, owner_id)` 引用它们，均为 `ON DELETE CASCADE`。owner 不一致的关联行在插入时即被数据库拒绝；Service 的 owner 双重过滤保留为纵深防御。
+- `promotion_products` 已有以 `product_id` 开头的索引 `ix_promotion_products_product_id`，按商品查询可走该索引。

@@ -15,7 +15,7 @@
 | `backend/app/core/rate_limit.py` | 进程内滑动窗口限流（按 IP） | 安全 | EC-004 | 2026-12-02 |
 | `backend/app/core/checkpointer.py` | LangGraph `AsyncPostgresSaver` 管理 | Agent / Checkpointer | EC-004 | 2026-12-02 |
 | `backend/app/models.py` | 用户/Item/知识库/文档/chunk/会话模型与 Schema；末尾注册电商模型 import | 身份 + 知识库 + 电商注册 | EC-003/004 | 2026-12-02 |
-| `backend/app/models_ecommerce.py` | 13 张电商表、10 枚举、`EcommerceBase`/`MutableEcommerceBase`、`enum_column`/`currency_column` | products/sales/competitors | EC-002/003/004 | 2026-12-02 |
+| `backend/app/models_ecommerce.py` | 13 张电商表、10 枚举、`EcommerceBase`/`MutableEcommerceBase`、`enum_column`/`currency_column`；`promotion_products` 含 owner 复合外键与 product_id 索引 | products/sales/competitors | EC-002/003/004/014 | 2026-12-03 |
 | `backend/app/domains/__init__.py` | 电商领域模块包边界；新电商业务逻辑放 `app/domains/<domain>/` | 电商架构 | EC-004 | 2026-12-02 |
 | `backend/app/domains/products/service.py` | 商品域 Service：CRUD、分页筛选、SKU 唯一、软删归档 | 电商 / 商品 | EC-010 | 2026-12-02 |
 | `backend/app/domains/products/schemas.py` | 商品 API Schema（Create/Update/Public/列表） | 电商 / 商品 | EC-010 | 2026-12-02 |
@@ -50,8 +50,9 @@
 | `backend/app/api/routes/documents.py` | 文档上传/列表/删除/切片查询 | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/api/routes/users.py` | 用户注册/资料/改密/删除（token_version 自增） | 身份与权限 | EC-004 | 2026-12-02 |
 | `backend/app/api/routes/login.py` | 登录/找回/重置 | 身份与权限 | EC-004 | 2026-12-02 |
-| `backend/app/alembic/versions/e87e0cb945d5_add_ecommerce_tables.py` | 电商建表迁移（当前 head） | 电商数据 | EC-003/004 | 2026-12-02 |
-| `backend/tests/ecommerce/test_constraints.py` | 17 个数据库约束测试（直连 DB） | 电商数据 | EC-003/004 | 2026-12-02 |
+| `backend/app/alembic/versions/e87e0cb945d5_add_ecommerce_tables.py` | 电商建表迁移 | 电商数据 | EC-003/004 | 2026-12-02 |
+| `backend/app/alembic/versions/a7c3d9e1f2b4_promotion_products_owner_consistency.py` | 促销关联 owner 复合外键与 product_id 索引迁移（当前 head） | 电商数据 | EC-014 | 2026-12-03 |
+| `backend/tests/ecommerce/test_constraints.py` | 20 个数据库约束测试（直连 DB，含 EC-014 补充的促销关联 owner、索引、级联测试） | 电商数据 | EC-003/004/014 | 2026-12-03 |
 | `backend/tests/ecommerce/test_owner_isolation.py` | owner 隔离验证：反面证明无过滤时跨用户可见；正面证明过滤后隔离正确 | 电商数据 / 权限 | EC-004 | 2026-12-02 |
 | `backend/tests/ecommerce/test_dependency_direction.py` | 静态依赖检查：services 不 import app.api、crud.py 无电商模型、domains 包存在 | 架构约束 | EC-004 | 2026-12-02 |
 | `backend/tests/ecommerce/test_session_boundary.py` | 同步/异步会话边界：短生命周期同步 Session + `asyncio.to_thread` 机制验证 | 架构约束 | EC-004 | 2026-12-02 |
