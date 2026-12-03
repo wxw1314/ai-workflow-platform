@@ -31,6 +31,9 @@
 | `backend/app/domains/sales/inventory_service.py` | 库存 Service：采集延迟、当前库存、历史查询、幂等导入（冲突只标记不覆盖） | 电商 / 销售 | EC-013 | 2026-12-02 |
 | `backend/app/domains/sales/inventory_schemas.py` | 库存导入、导入报告、快照与当前库存输出 Schema | 电商 / 销售 | EC-013 | 2026-12-02 |
 | `backend/app/api/routes/inventory.py` | 库存只读路由（当前库存、历史，跨租户 404，范围非法 422） | 电商 / 销售 | EC-013 | 2026-12-02 |
+| `backend/app/domains/sales/promotion_service.py` | 促销 Service：区间重叠、状态派生、折扣异常与叠加标记、带 owner 过滤的只读查询 | 电商 / 销售 | EC-014 | 2026-12-03 |
+| `backend/app/domains/sales/promotion_schemas.py` | 促销列表、详情、商品促销背景输出 Schema（只读，无写入 Schema） | 电商 / 销售 | EC-014 | 2026-12-03 |
+| `backend/app/api/routes/promotions.py` | 促销只读路由（列表、详情、商品促销背景，跨租户 404，范围非法 422，无写接口） | 电商 / 销售 | EC-014 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
 | `backend/app/services/agent_service.py` | LangGraph ReAct Agent、`search_knowledge_base` Tool、SSE 事件流、历史截断、Langfuse 配置 | Agent / RAG | EC-004 | 2026-12-02 |

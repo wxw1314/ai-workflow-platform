@@ -114,3 +114,32 @@
 - `warehouse` 不在唯一键内，仅作记录字段；多仓汇总与唯一键调整留待后续评估。
 - `observed_at` 缺时区或晚于当前时间超过 `FUTURE_TOLERANCE`（5 分钟）则拒绝该行；单行失败只拒绝该行；单次上限 1000 行。
 - 数据库不保证 `inventory_snapshots.owner_id` 与 `products.owner_id` 一致，由 Service 保证。
+
+# 促销活动口径（EC-014）
+
+## 16. 促销的性质与折扣值
+
+- `promotions` 与 `promotion_products` 由 EC-003 提供，EC-014 只做只读查询，不提供创建、修改或发布能力；真实发布促销必须走第 5 周审批闭环。
+- `discount_value` 原样输出，不换算。`percent_off` 按“折”理解（用户 2026-12-03 确认）：85 表示 85 折，即付原价的 85%，不是减 85%；取值范围 (0, 100]，100 表示不打折。
+- `promotions` 没有币种列，统一按人民币 CNY 处理（用户 2026-12-03 确认），响应带 `currency: CNY`；该币种是约定而非数据库事实，若商品币种不是 CNY，需后续迁移为促销补币种列。
+- 本模块不计算最终成交价，也不评估多活动叠加规则，响应带 `note` 说明。
+- 折扣异常只标记不隐藏：`percent_off` 不在 (0, 100]，或 `amount_off` / `fixed_price` 为 0，写入 `data_warnings`。数据库只保证 `discount_value >= 0`。
+
+## 17. 时间区间与状态
+
+- 促销生效区间为 `[starts_at, ends_at)`，`ends_at` 为 NULL 表示无结束时间。首尾恰好相接不算重叠。
+- 查询窗口 `[start, end)` 与促销重叠的条件：`starts_at < end AND (ends_at IS NULL OR ends_at > start)`。窗口必须带时区，`end` 晚于 `start`，跨度上限 366 天，否则返回 422。
+- 时间统一按 UTC 输出，不使用 `SHOP_TIMEZONE`：促销是时间点区间，不涉及业务日。
+- 返回存储的 `status`，同时返回按 `as_of` 派生的 `time_state`（`upcoming` / `running` / `expired`，`starts_at` 当刻即 running，`ends_at` 当刻即 expired）。两者不一致（如 `active` 但已过期）写入 `data_warnings`，不改写数据库。
+
+## 18. 叠加标记与缺失关联
+
+- 同一商品在查询窗口内时间重叠的促销，各自带 `overlaps_with`（其他促销 ID），顶层 `has_overlap` 为 true。只标记，不推算成交价。
+- 没有关联商品的促销在列表中标记 `product_count = 0` 与 `no associated products`，不会出现在商品维度查询中。已归档商品仍可查询历史促销。
+- 商品促销背景默认只返回 `scheduled / active / ended`，`draft` / `cancelled` 需显式传 `status`。命中超过 100 条时只返回前 100 条并标记 `truncated`。
+
+## 19. 权限与已知缺口
+
+- `owner_id` 只取认证用户；商品和促销先校验归属，跨租户返回 404。商品维度查询同时用 `promotions.owner_id` 和 `promotion_products.owner_id` 过滤。
+- 数据库不保证 `promotion_products.owner_id` 与 `promotions.owner_id`、`products.owner_id` 一致，由 Service 保证。
+- `promotion_products` 没有以 `product_id` 开头的索引，按商品查询当前走唯一索引的非前缀列；数据量增大后需通过迁移补索引。
