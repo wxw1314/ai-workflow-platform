@@ -36,6 +36,8 @@ class SnapshotWrite(BaseModel):
     source_ref: str | None = Field(default=None, max_length=MAX_SOURCE_REF_LENGTH)
     source_updated_at: datetime | None = None
     collected_at: datetime | None = None
+    # 可选：关联采集批次；不传时与已有调用方完全兼容
+    collection_run_id: uuid.UUID | None = None
 
     @field_validator("currency")
     @classmethod

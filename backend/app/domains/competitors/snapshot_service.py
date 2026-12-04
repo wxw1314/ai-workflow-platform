@@ -104,12 +104,14 @@ def record_snapshot(
             snapshot_id=existing.id, outcome="skipped", differs=differs
         )
 
-    values = data.model_dump(exclude={"collected_at"})
+    values = data.model_dump(exclude={"collected_at", "collection_run_id"})
     snapshot = CompetitorSnapshot(
         owner_id=owner_id, competitor_product_id=item.id, **values
     )
     if data.collected_at is not None:
         snapshot.collected_at = data.collected_at
+    if data.collection_run_id is not None:
+        snapshot.collection_run_id = data.collection_run_id
     try:
         with session.begin_nested():
             session.add(snapshot)
