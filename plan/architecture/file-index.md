@@ -63,6 +63,8 @@
 | `backend/app/domains/competitors/provider.py` | Provider 协议 `CompetitorPriceProvider`、每来源 `ProviderConfig`（超时/重试次数/独立限流与排队预算/allowlist/响应上限）、`ProviderRegistry`（未注册即拒绝）、`fetch_observation`（按配置推导安全截止时间，排队预算独立于网络超时）、`to_snapshot_write`（`source_type=provider`，错误详情不入快照）；无 DB 访问 | 电商 / 竞品 | EC-024 | 2026-12-04 |
 | `backend/app/domains/competitors/provider_http.py` | 受控 HTTP Provider 基类：仅 https、域名 allowlist、拒绝 IP 字面量与单标签/内网后缀、userinfo 与非常规端口、DNS 解析须全部公网、禁止重定向、TLS 强制、`trust_env=False`、响应体上限、429 解析 Retry-After、复用 `retry_service.retry_async`、每来源独立滑动窗口限流、API Key 入请求头但不入错误信息 | 电商 / 竞品 | EC-024 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_provider.py` | Provider 测试（91 个用例）：输入/输出契约、快照映射、注册表、硬超时、SSRF 与恶意 URL（http/私网/元数据地址/内网后缀/端口/重定向）、429/5xx/4xx/超时重试、结构变化、空结果、字段缺失、独立限流、密钥不外泄、无 DB 依赖与不反向依赖 API 层的静态检查 | 电商 / 竞品 | EC-024 | 2026-12-04 |
+| `backend/app/domains/competitors/csv_provider.py` | CSV Provider Adapter：`CsvSourceManifest`（来源标识/授权说明/采集时间/字段映射）、`CsvProvider`（内存索引单条查询，未命中 missing）、`load_csv_provider` 工厂（复用 EC-023 解析链，duplicate external_id 拒绝整批）；无 DB、无网络 | 电商 / 竞品 | EC-025 | 2026-12-04 |
+| `backend/tests/ecommerce/test_competitor_csv_provider.py` | CSV Provider 测试（36 个用例）：Manifest 字段、构建与字段映射、fetch 命中/未命中、各类格式错误、Registry 集成、to_snapshot_write 映射、静态依赖检查 | 电商 / 竞品 | EC-025 | 2026-12-04 |
 | `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |

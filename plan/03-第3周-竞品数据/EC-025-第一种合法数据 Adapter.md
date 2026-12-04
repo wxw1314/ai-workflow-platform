@@ -4,7 +4,7 @@
 - **所属阶段：** 第3周
 - **优先级：** P1
 - **依赖：** EC-024
-- **状态：** 未开始
+- **状态：** 已完成（2026-12-04；501 passed，无迁移）
 
 ## 1. 目标与用户价值
 
@@ -65,10 +65,10 @@ Mock 契约测试、真实数据脱敏样本测试、限流和失败恢复测试
 
 ## 12. 验收记录
 
-- 实际修改：
-- 测试结果：
-- 未解决问题：
-- 验收结论：
+- 实际修改：新增 `backend/app/domains/competitors/csv_provider.py`（`CsvSourceManifest`、`CsvProvider`、`load_csv_provider`）与 `backend/tests/ecommerce/test_competitor_csv_provider.py`（36 用例）；无迁移、无路由、无现有文件改动
+- 测试结果：ruff 通过；`test_competitor_csv_provider.py` 36 passed；完整回归 `tests/ecommerce/` 501 passed（0:16:19，退出码 0）
+- 未解决问题：CSV 为静态快照不实时；未接入真实授权 HTTP API（后续继承 `HttpProvider` 实现）
+- 验收结论：用户于 2026-12-04 确认验收；完成总结见 `plan/completed/03-第3周-竞品数据/EC-025-完成总结.md`
 
 ## 阶段拆分评估（执行前）
 
