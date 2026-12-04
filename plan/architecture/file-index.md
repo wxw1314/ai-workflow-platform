@@ -68,6 +68,11 @@
 | `backend/tests/ecommerce/test_competitor_provider.py` | Provider 测试（91 个用例）：输入/输出契约、快照映射、注册表、硬超时、SSRF 与恶意 URL（http/私网/元数据地址/内网后缀/端口/重定向）、429/5xx/4xx/超时重试、结构变化、空结果、字段缺失、独立限流、密钥不外泄、无 DB 依赖与不反向依赖 API 层的静态检查 | 电商 / 竞品 | EC-024 | 2026-12-04 |
 | `backend/app/domains/competitors/csv_provider.py` | CSV Provider Adapter：`CsvSourceManifest`（来源标识/授权说明/采集时间/字段映射）、`CsvProvider`（内存索引单条查询，未命中 missing）、`load_csv_provider` 工厂（复用 EC-023 解析链，duplicate external_id 拒绝整批）；无 DB、无网络 | 电商 / 竞品 | EC-025 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_csv_provider.py` | CSV Provider 测试（36 个用例）：Manifest 字段、构建与字段映射、fetch 命中/未命中、各类格式错误、Registry 集成、to_snapshot_write 映射、静态依赖检查 | 电商 / 竞品 | EC-025 | 2026-12-04 |
+| `backend/app/domains/competitors/analysis_schemas.py` | 竞品价格分析 Schema：`SnapshotPoint`（快照 ID/价格/币种/观测与采集时间/来源/冲突/龄期）、`PriceChange`（绝对变化、百分比、采集间隔、新鲜度阈值的 status+reason）、`PriceGapItem`/`ProductPriceGap`（自有标价与竞品最新价差） | 电商 / 竞品 | EC-027 | 2026-12-04 |
+| `backend/app/domains/competitors/analysis_service.py` | 竞品价格分析 Service（只读、无网络、无写库）：`compute_price_change` 默认取最近两条 ok 且非空价快照（可显式指定基期/现期），`compute_price_gap` 用 `products.list_price` 对比 active 关联竞品最新 ok 快照；金额 ROUND_HALF_UP 到分、比率到 0.0001，除零/币种不同/同刻来源冲突/过期均显式 not_computable，对比上限 20 | 电商 / 竞品 | EC-027 | 2026-12-04 |
+| `backend/app/api/routes/competitor_analysis.py` | 竞品价格分析只读路由：`GET /competitor-products/{id}/price-change`、`GET /products/{id}/price-gap`；跨租户与不存在对象 404、参数非法与超限 422，无法计算仍返回 200+status/reason/limitations | 电商 / 竞品 | EC-027 | 2026-12-04 |
+| `backend/tests/ecommerce/test_competitor_analysis_service.py` | 分析 Service 测试（24 个用例）：Decimal 精度、零基期、币种不一致、同刻多来源、来源冲突、空值与非 ok 快照、乱序、新鲜度与采集滞后、显式快照校验、跨租户、归档、关联状态、对比上限 | 电商 / 竞品 | EC-027 | 2026-12-04 |
+| `backend/tests/ecommerce/test_competitor_analysis_api.py` | 分析 API 测试（8 个用例）：证据可追溯（来源/观测与采集时间/限制说明）、显式快照参数 422/404、跨租户 404、价差输出、对比上限 422、只读与未认证 | 电商 / 竞品 | EC-027 | 2026-12-04 |
 | `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
