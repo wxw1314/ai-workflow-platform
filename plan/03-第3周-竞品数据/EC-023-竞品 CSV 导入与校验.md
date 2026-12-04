@@ -4,7 +4,7 @@
 - **所属阶段：** 第3周
 - **优先级：** P0
 - **依赖：** EC-021, EC-022
-- **状态：** 未开始
+- **状态：** 已完成（2026-12-04）
 
 ## 1. 目标与用户价值
 
@@ -64,10 +64,10 @@ Codex 必须先检查当前仓库真实代码、模型、路由、迁移和测�
 
 ## 12. 验收记录
 
-- 实际修改：
-- 测试结果：
-- 未解决问题：
-- 验收结论：
+- 实际修改：新增 `backend/app/domains/competitors/import_schemas.py`、`import_service.py`、`backend/app/api/routes/competitor_imports.py`、迁移 `f3b8c1d5a7e2`（新建 `competitor_import_batches`）、`backend/tests/ecommerce/test_competitor_import_service.py`（21 个用例）、`test_competitor_import_api.py`（12 个用例）、`plan/handoffs/EC-023.md`；修改 `backend/app/models_ecommerce.py`（新增 `CompetitorImportBatch`）、`backend/app/api/main.py`（注册路由）、`plan/architecture/file-index.md`。未改 `snapshot_service.py`、`snapshot_schemas.py` 与 OpenAPI SDK 生成物。
+- 测试结果：`ruff check`（全部新增与修改文件）通过；新增 33 个用例 33 passed；完整 `python -m pytest tests/ecommerce/ -q` 374 passed，退出码 0（原 341 + 新增 33）；迁移 `upgrade → downgrade -1 → upgrade` 往返通过，当前 head `f3b8c1d5a7e2`。未运行 `tests/api/`、`tests/crud/`、`tests/test_rate_limit.py`。
+- 未解决问题：快照与批次未建立外键关联（`collection_run_id` 仍为 NULL）；每行单独 commit，导入非整体事务；导入端点未加业务限流；测试与开发共用同一个数据库；OpenAPI SDK 重新生成仍待处理；批次表不保留逐行错误明细。后端代码已由用户在 commit `9a18b2f` 提交（提交信息写作"导出"，实际为导入），文档改动未 commit。
+- 验收结论：用户于 2026-12-04 验收通过。完成总结见 `plan/completed/03-第3周-竞品数据/EC-023-完成总结.md`。
 
 ## 阶段拆分评估（执行前）
 
