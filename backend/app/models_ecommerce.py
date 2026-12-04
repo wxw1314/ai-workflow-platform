@@ -581,3 +581,47 @@ class CompetitorSnapshot(EcommerceBase, table=True):
     # EC-021：来源页面自身标注的更新时间；来源未提供时为 NULL，不用采集时间代替
     source_updated_at: datetime | None = Field(default=None)
     collected_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)
+
+
+# EC-023：竞品 CSV 导入批次。只记录元数据与计数，不保存文件内容与逐行明细。
+class CompetitorImportBatch(EcommerceBase, table=True):
+    __tablename__ = 'competitor_import_batches'
+    __table_args__ = (
+        sa.CheckConstraint(
+            "status IN ('succeeded', 'partial', 'failed')",
+            name='ck_competitor_import_batches_status',
+        ),
+        sa.CheckConstraint(
+            'total_rows >= 0 AND inserted >= 0 AND skipped >= 0 AND rejected >= 0',
+            name='ck_competitor_import_batches_counts_non_negative',
+        ),
+        sa.CheckConstraint(
+            'inserted + skipped + rejected <= total_rows',
+            name='ck_competitor_import_batches_counts_within_total',
+        ),
+        sa.ForeignKeyConstraint(
+            ['competitor_id', 'owner_id'],
+            ['competitors.id', 'competitors.owner_id'],
+            ondelete='CASCADE',
+            name='fk_competitor_import_batches_competitor_owner',
+        ),
+        sa.Index('ix_competitor_import_batches_owner_created', 'owner_id', 'created_at'),
+    )
+
+    competitor_id: uuid.UUID = Field(nullable=False)
+    # 净化后的展示用文件名，不用于任何磁盘路径
+    filename: str = Field(max_length=255, nullable=False)
+    file_sha256: str = Field(max_length=64, nullable=False)
+    status: str = Field(max_length=16, nullable=False)
+    total_rows: int = Field(
+        default=0, nullable=False, sa_column_kwargs={'server_default': sa.text('0')}
+    )
+    inserted: int = Field(
+        default=0, nullable=False, sa_column_kwargs={'server_default': sa.text('0')}
+    )
+    skipped: int = Field(
+        default=0, nullable=False, sa_column_kwargs={'server_default': sa.text('0')}
+    )
+    rejected: int = Field(
+        default=0, nullable=False, sa_column_kwargs={'server_default': sa.text('0')}
+    )
