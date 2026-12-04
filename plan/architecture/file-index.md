@@ -42,6 +42,12 @@
 | `backend/app/domains/sales/performance_service.py` | 商品表现 Service：单商品按天趋势、多商品 Top/Bottom 排名（同值稳定）、全量汇总；复用 EC-015 聚合口径 | 电商 / 销售 | EC-017 | 2026-12-03 |
 | `backend/app/api/routes/sales_performance.py` | 商品表现只读路由（趋势、排名、汇总，跨租户 404，区间/排序非法 422） | 电商 / 销售 | EC-017 | 2026-12-03 |
 | `backend/scripts/seed_demo_dataset.py` | 演示数据集命令行入口（`--reset` 需 development 或 `--allow-reset`） | 电商 / 演示数据 | EC-016 | 2026-12-03 |
+| `backend/app/domains/competitors/schemas.py` | 竞品域 Schema：竞品、竞品商品、关联的 Create/Update/Public；`product_url` 仅允许 http/https，拒绝控制字符、内嵌凭据与超长，仅存不抓取 | 电商 / 竞品 | EC-020 | 2026-12-04 |
+| `backend/app/domains/competitors/service.py` | 竞品域 Service：竞品/竞品商品 CRUD 与软删（archived）、重复检测、关联新建（inactive 复活原行）与软解除，全部带 owner 过滤 | 电商 / 竞品 | EC-020 | 2026-12-04 |
+| `backend/app/api/routes/competitors.py` | 竞品 CRUD 路由（DELETE=归档，跨租户 404，重复 409） | 电商 / 竞品 | EC-020 | 2026-12-04 |
+| `backend/app/api/routes/competitor_products.py` | 竞品商品 CRUD 与关联管理路由（`/competitor-products/{id}/links`，DELETE 关联=置 inactive） | 电商 / 竞品 | EC-020 | 2026-12-04 |
+| `backend/tests/ecommerce/test_competitors_api.py` | 竞品与竞品商品 API 测试：CRUD、软删、重复、跨租户、分页、URL 校验、XSS | 电商 / 竞品 | EC-020 | 2026-12-04 |
+| `backend/tests/ecommerce/test_competitor_links_api.py` | 关联 API 测试：多对多、重复 409、解除后复活、归档限制、跨租户隔离 | 电商 / 竞品 | EC-020 | 2026-12-04 |
 | `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
@@ -60,8 +66,9 @@
 | `backend/app/api/routes/users.py` | 用户注册/资料/改密/删除（token_version 自增） | 身份与权限 | EC-004 | 2026-12-02 |
 | `backend/app/api/routes/login.py` | 登录/找回/重置 | 身份与权限 | EC-004 | 2026-12-02 |
 | `backend/app/alembic/versions/e87e0cb945d5_add_ecommerce_tables.py` | 电商建表迁移 | 电商数据 | EC-003/004 | 2026-12-02 |
-| `backend/app/alembic/versions/a7c3d9e1f2b4_promotion_products_owner_consistency.py` | 促销关联 owner 复合外键与 product_id 索引迁移（当前 head） | 电商数据 | EC-014 | 2026-12-03 |
-| `backend/tests/ecommerce/test_constraints.py` | 20 个数据库约束测试（直连 DB，含 EC-014 补充的促销关联 owner、索引、级联测试） | 电商数据 | EC-003/004/014 | 2026-12-03 |
+| `backend/app/alembic/versions/a7c3d9e1f2b4_promotion_products_owner_consistency.py` | 促销关联 owner 复合外键与 product_id 索引迁移 | 电商数据 | EC-014 | 2026-12-03 |
+| `backend/app/alembic/versions/c5d8e2f1a9b3_competitor_status_and_owner_consistency.py` | 竞品三表 status、关联 created_at/updated_at、竞品名称唯一、owner 复合外键、关联 product_id 索引迁移（当前 head） | 电商数据 | EC-020 | 2026-12-04 |
+| `backend/tests/ecommerce/test_constraints.py` | 25 个数据库约束测试（直连 DB，含 EC-014 促销关联 owner、索引、级联测试，以及 EC-020 竞品名称唯一、状态 CHECK、复合外键 owner、索引、级联测试） | 电商数据 | EC-003/004/014/020 | 2026-12-04 |
 | `backend/tests/ecommerce/test_owner_isolation.py` | owner 隔离验证：反面证明无过滤时跨用户可见；正面证明过滤后隔离正确 | 电商数据 / 权限 | EC-004 | 2026-12-02 |
 | `backend/tests/ecommerce/test_dependency_direction.py` | 静态依赖检查：services 不 import app.api、crud.py 无电商模型、domains 包存在 | 架构约束 | EC-004 | 2026-12-02 |
 | `backend/tests/ecommerce/test_session_boundary.py` | 同步/异步会话边界：短生命周期同步 Session + `asyncio.to_thread` 机制验证 | 架构约束 | EC-004 | 2026-12-02 |
