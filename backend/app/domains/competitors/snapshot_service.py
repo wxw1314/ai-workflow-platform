@@ -128,7 +128,7 @@ def record_snapshot(
     return SnapshotWriteResult(snapshot_id=snapshot.id, outcome="inserted")
 
 
-def _conflict_times(
+def conflict_times(
     session: Session,
     owner_id: uuid.UUID,
     competitor_product_id: uuid.UUID,
@@ -203,7 +203,7 @@ def list_snapshot_history(
             .limit(limit)
         ).all()
     )
-    conflicts = _conflict_times(
+    conflicts = conflict_times(
         session,
         owner_id,
         competitor_product_id,
