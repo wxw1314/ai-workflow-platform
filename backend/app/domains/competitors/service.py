@@ -288,6 +288,11 @@ def create_link(
     )
     if item.status == CompetitorStatus.archived:
         raise ArchivedTargetError("competitor product is archived")
+    parent = session.get(Competitor, item.competitor_id)
+    if parent is None or parent.owner_id != owner_id:
+        raise CompetitorProductNotFoundError(competitor_product_id)
+    if parent.status == CompetitorStatus.archived:
+        raise ArchivedTargetError("competitor is archived")
     product = session.get(Product, product_id)
     if not product or product.owner_id != owner_id:
         raise LinkTargetNotFoundError(product_id)
