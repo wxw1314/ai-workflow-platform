@@ -49,8 +49,8 @@
 | `backend/tests/ecommerce/test_competitors_api.py` | 竞品与竞品商品 API 测试：CRUD、软删、重复、跨租户、分页、URL 校验、XSS | 电商 / 竞品 | EC-020 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_links_api.py` | 关联 API 测试：多对多、重复 409、解除后复活、归档限制、跨租户隔离 | 电商 / 竞品 | EC-020 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_management_api.py` | 竞品管理补充测试：竞品归档后禁止新建/复活关联、竞品级归档保留快照历史与自有商品、不存在对象 404、IDOR、输入长度与空值 422、响应字段白名单与批量赋值忽略 | 电商 / 竞品 | EC-022 | 2026-12-04 |
-| `backend/app/domains/competitors/snapshot_schemas.py` | 竞品价格快照 Schema：写入输入（价格须为正、币种必填、source_ref 拒绝控制字符、非 ok 不带价格）、历史输出（含 `conflict` 标记）、写入结果 | 电商 / 竞品 | EC-021 | 2026-12-04 |
-| `backend/app/domains/competitors/snapshot_service.py` | 竞品价格快照 Service：只追加幂等写入（不覆盖，差异只标记）、历史查询（owner 过滤、时间范围、分页上限、乱序按 observed_at 排序）、同一时刻多来源价格不一致标记冲突；已归档竞品商品可查历史但不可写入 | 电商 / 竞品 | EC-021 | 2026-12-04 |
+| `backend/app/domains/competitors/snapshot_schemas.py` | 竞品价格快照 Schema：写入输入（价格须为正、币种必填、source_ref 拒绝控制字符、非 ok 不带价格、可选 collection_run_id 关联批次）、历史输出（含 `conflict` 标记）、写入结果 | 电商 / 竞品 | EC-021/026 | 2026-12-04 |
+| `backend/app/domains/competitors/snapshot_service.py` | 竞品价格快照 Service：只追加幂等写入（不覆盖，差异只标记，透传 collection_run_id 至快照行）、历史查询（owner 过滤、时间范围、分页上限、乱序按 observed_at 排序）、同一时刻多来源价格不一致标记冲突；已归档竞品商品可查历史但不可写入 | 电商 / 竞品 | EC-021/026 | 2026-12-04 |
 | `backend/app/api/routes/competitor_snapshots.py` | 竞品价格历史只读路由（`GET /competitor-products/{id}/snapshots`，跨租户 404，范围非法 422，无写接口） | 电商 / 竞品 | EC-021 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_snapshots_service.py` | 快照 Service 测试：金额精度、空值、非法输入、幂等不覆盖、来源冲突、乱序、未来时间、范围、跨租户、归档 | 电商 / 竞品 | EC-021 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_snapshots_api.py` | 快照历史 API 测试：来源与时间可追溯、状态筛选、冲突标记、跨租户 404、范围 422、分页、无写接口 | 电商 / 竞品 | EC-021 | 2026-12-04 |
@@ -59,6 +59,9 @@
 | `backend/app/api/routes/competitor_imports.py` | 竞品 CSV 导入路由（`/competitor-imports`：模板下载、preview、导入、批次列表；扩展名/MIME/大小边界，跨租户 404，归档 409） | 电商 / 竞品 | EC-023 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_import_service.py` | CSV 导入 Service 测试：恶意文件、编码、列与行上限、公式注入、默认 source_ref、部分成功、重复导入幂等与 differs、跨租户、归档、错误回显不含其他单元格 | 电商 / 竞品 | EC-023 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_import_api.py` | CSV 导入 API 测试：模板鉴权、预览→导入流程、上传边界（400/413/415）、422、跨租户 404、归档 409、未认证、批次分页与租户隔离 | 电商 / 竞品 | EC-023 | 2026-12-04 |
+| `backend/app/domains/competitors/collection_run_schemas.py` | 采集批次只读输出 Schema：`CollectionRunPublic`（id/owner_id/status/started_at/finished_at/item_total/item_ok/item_failed/error_summary） | 电商 / 竞品 | EC-026 | 2026-12-04 |
+| `backend/app/domains/competitors/collection_run_service.py` | 采集批次 Service：`create_run`（建立并立即置 running）、`finish_run`（派生 succeeded/partial/failed）、`abort_run`（进程中断/超时恢复）、`get_run`/`list_runs`（带 owner 过滤）；error_summary 截断 1000 字符 | 电商 / 竞品 | EC-026 | 2026-12-04 |
+| `backend/tests/ecommerce/test_collection_run_service.py` | 采集批次 Service 测试（20 个用例）：生命周期、状态派生、error_summary 截断、崩溃恢复、CHECK 违反回滚、跨租户隔离、collection_run_id 关联快照、重复触发幂等去重、分页 | 电商 / 竞品 | EC-026 | 2026-12-04 |
 | `backend/app/domains/competitors/provider_schemas.py` | 竞品数据源 Provider 协议 DTO 与错误类型：`ProviderRequest`（不接受 URL，`external_id` 白名单且拒绝 IP 字面量）、`ProviderObservation`（标准化价格/币种/时间/状态/来源，非 ok 不带价、ok 必须有价、划线价不低于现价）、`ProviderError` 及 6 个子类（timeout/rate_limited/schema_changed/unsupported/blocked/unavailable） | 电商 / 竞品 | EC-024 | 2026-12-04 |
 | `backend/app/domains/competitors/provider.py` | Provider 协议 `CompetitorPriceProvider`、每来源 `ProviderConfig`（超时/重试次数/独立限流与排队预算/allowlist/响应上限）、`ProviderRegistry`（未注册即拒绝）、`fetch_observation`（按配置推导安全截止时间，排队预算独立于网络超时）、`to_snapshot_write`（`source_type=provider`，错误详情不入快照）；无 DB 访问 | 电商 / 竞品 | EC-024 | 2026-12-04 |
 | `backend/app/domains/competitors/provider_http.py` | 受控 HTTP Provider 基类：仅 https、域名 allowlist、拒绝 IP 字面量与单标签/内网后缀、userinfo 与非常规端口、DNS 解析须全部公网、禁止重定向、TLS 强制、`trust_env=False`、响应体上限、429 解析 Retry-After、复用 `retry_service.retry_async`、每来源独立滑动窗口限流、API Key 入请求头但不入错误信息 | 电商 / 竞品 | EC-024 | 2026-12-04 |
