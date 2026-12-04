@@ -59,6 +59,10 @@
 | `backend/app/api/routes/competitor_imports.py` | 竞品 CSV 导入路由（`/competitor-imports`：模板下载、preview、导入、批次列表；扩展名/MIME/大小边界，跨租户 404，归档 409） | 电商 / 竞品 | EC-023 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_import_service.py` | CSV 导入 Service 测试：恶意文件、编码、列与行上限、公式注入、默认 source_ref、部分成功、重复导入幂等与 differs、跨租户、归档、错误回显不含其他单元格 | 电商 / 竞品 | EC-023 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_import_api.py` | CSV 导入 API 测试：模板鉴权、预览→导入流程、上传边界（400/413/415）、422、跨租户 404、归档 409、未认证、批次分页与租户隔离 | 电商 / 竞品 | EC-023 | 2026-12-04 |
+| `backend/app/domains/competitors/provider_schemas.py` | 竞品数据源 Provider 协议 DTO 与错误类型：`ProviderRequest`（不接受 URL，`external_id` 白名单且拒绝 IP 字面量）、`ProviderObservation`（标准化价格/币种/时间/状态/来源，非 ok 不带价、ok 必须有价、划线价不低于现价）、`ProviderError` 及 6 个子类（timeout/rate_limited/schema_changed/unsupported/blocked/unavailable） | 电商 / 竞品 | EC-024 | 2026-12-04 |
+| `backend/app/domains/competitors/provider.py` | Provider 协议 `CompetitorPriceProvider`、每来源 `ProviderConfig`（超时/重试次数/独立限流与排队预算/allowlist/响应上限）、`ProviderRegistry`（未注册即拒绝）、`fetch_observation`（按配置推导安全截止时间，排队预算独立于网络超时）、`to_snapshot_write`（`source_type=provider`，错误详情不入快照）；无 DB 访问 | 电商 / 竞品 | EC-024 | 2026-12-04 |
+| `backend/app/domains/competitors/provider_http.py` | 受控 HTTP Provider 基类：仅 https、域名 allowlist、拒绝 IP 字面量与单标签/内网后缀、userinfo 与非常规端口、DNS 解析须全部公网、禁止重定向、TLS 强制、`trust_env=False`、响应体上限、429 解析 Retry-After、复用 `retry_service.retry_async`、每来源独立滑动窗口限流、API Key 入请求头但不入错误信息 | 电商 / 竞品 | EC-024 | 2026-12-04 |
+| `backend/tests/ecommerce/test_competitor_provider.py` | Provider 测试（91 个用例）：输入/输出契约、快照映射、注册表、硬超时、SSRF 与恶意 URL（http/私网/元数据地址/内网后缀/端口/重定向）、429/5xx/4xx/超时重试、结构变化、空结果、字段缺失、独立限流、密钥不外泄、无 DB 依赖与不反向依赖 API 层的静态检查 | 电商 / 竞品 | EC-024 | 2026-12-04 |
 | `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |

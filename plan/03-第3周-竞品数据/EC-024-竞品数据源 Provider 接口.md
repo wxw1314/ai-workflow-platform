@@ -4,7 +4,7 @@
 - **所属阶段：** 第3周
 - **优先级：** P1
 - **依赖：** EC-020, EC-021
-- **状态：** 未开始
+- **状态：** 已完成（2026-12-04）
 
 ## 1. 目标与用户价值
 
@@ -65,10 +65,10 @@ Provider 可替换，业务层不依赖特定平台字段。
 
 ## 12. 验收记录
 
-- 实际修改：
-- 测试结果：
-- 未解决问题：
-- 验收结论：
+- 实际修改：新增 `backend/app/domains/competitors/provider_schemas.py`、`provider.py`、`provider_http.py` 与 `backend/tests/ecommerce/test_competitor_provider.py`（91 个用例）；更新 `plan/architecture/file-index.md`。未改模型、路由、迁移、`core/config.py` 与前端生成物，无 OpenAPI schema 变化。
+- 测试结果：`ruff check` 通过；`tests/ecommerce/test_competitor_provider.py` 91 passed；完整 `tests/ecommerce/` 465 passed、退出码 0（EC-023 后基线 374 + 本 EC 新增 91）。
+- 未解决问题：DNS rebinding 窗口（解析后校验 + 禁止重定向缓解）；限流为进程内实现；未实现真实平台适配器；未接入调度与 `record_snapshot` 端到端编排；`ProviderConfig` 无环境变量装载；全部改动未 commit。
+- 验收结论：用户于 2026-12-04 确认验收通过。详见 `plan/completed/03-第3周-竞品数据/EC-024-完成总结.md`。
 
 ## 阶段拆分评估（执行前）
 
