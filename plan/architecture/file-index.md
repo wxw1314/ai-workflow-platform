@@ -43,11 +43,12 @@
 | `backend/app/api/routes/sales_performance.py` | 商品表现只读路由（趋势、排名、汇总，跨租户 404，区间/排序非法 422） | 电商 / 销售 | EC-017 | 2026-12-03 |
 | `backend/scripts/seed_demo_dataset.py` | 演示数据集命令行入口（`--reset` 需 development 或 `--allow-reset`） | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/domains/competitors/schemas.py` | 竞品域 Schema：竞品、竞品商品、关联的 Create/Update/Public；`product_url` 仅允许 http/https，拒绝控制字符、内嵌凭据与超长，仅存不抓取 | 电商 / 竞品 | EC-020 | 2026-12-04 |
-| `backend/app/domains/competitors/service.py` | 竞品域 Service：竞品/竞品商品 CRUD 与软删（archived）、重复检测、关联新建（inactive 复活原行）与软解除，全部带 owner 过滤 | 电商 / 竞品 | EC-020 | 2026-12-04 |
+| `backend/app/domains/competitors/service.py` | 竞品域 Service：竞品/竞品商品 CRUD 与软删（archived）、重复检测、关联新建（inactive 复活原行）与软解除，全部带 owner 过滤；EC-022 起竞品已归档时禁止新建或复活关联 | 电商 / 竞品 | EC-020/022 | 2026-12-04 |
 | `backend/app/api/routes/competitors.py` | 竞品 CRUD 路由（DELETE=归档，跨租户 404，重复 409） | 电商 / 竞品 | EC-020 | 2026-12-04 |
 | `backend/app/api/routes/competitor_products.py` | 竞品商品 CRUD 与关联管理路由（`/competitor-products/{id}/links`，DELETE 关联=置 inactive） | 电商 / 竞品 | EC-020 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitors_api.py` | 竞品与竞品商品 API 测试：CRUD、软删、重复、跨租户、分页、URL 校验、XSS | 电商 / 竞品 | EC-020 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_links_api.py` | 关联 API 测试：多对多、重复 409、解除后复活、归档限制、跨租户隔离 | 电商 / 竞品 | EC-020 | 2026-12-04 |
+| `backend/tests/ecommerce/test_competitor_management_api.py` | 竞品管理补充测试：竞品归档后禁止新建/复活关联、竞品级归档保留快照历史与自有商品、不存在对象 404、IDOR、输入长度与空值 422、响应字段白名单与批量赋值忽略 | 电商 / 竞品 | EC-022 | 2026-12-04 |
 | `backend/app/domains/competitors/snapshot_schemas.py` | 竞品价格快照 Schema：写入输入（价格须为正、币种必填、source_ref 拒绝控制字符、非 ok 不带价格）、历史输出（含 `conflict` 标记）、写入结果 | 电商 / 竞品 | EC-021 | 2026-12-04 |
 | `backend/app/domains/competitors/snapshot_service.py` | 竞品价格快照 Service：只追加幂等写入（不覆盖，差异只标记）、历史查询（owner 过滤、时间范围、分页上限、乱序按 observed_at 排序）、同一时刻多来源价格不一致标记冲突；已归档竞品商品可查历史但不可写入 | 电商 / 竞品 | EC-021 | 2026-12-04 |
 | `backend/app/api/routes/competitor_snapshots.py` | 竞品价格历史只读路由（`GET /competitor-products/{id}/snapshots`，跨租户 404，范围非法 422，无写接口） | 电商 / 竞品 | EC-021 | 2026-12-04 |

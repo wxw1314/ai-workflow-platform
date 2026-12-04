@@ -4,7 +4,7 @@
 - **所属阶段：** 第3周
 - **优先级：** P1
 - **依赖：** EC-020, EC-021
-- **状态：** 未开始
+- **状态：** 已完成（2026-12-04）
 
 ## 1. 目标与用户价值
 
@@ -64,10 +64,10 @@ API 集成、IDOR、约束冲突和历史保留测试。
 
 ## 12. 验收记录
 
-- 实际修改：
-- 测试结果：
-- 未解决问题：
-- 验收结论：
+- 实际修改：新增 `backend/tests/ecommerce/test_competitor_management_api.py`（16 个用例）；修改 `backend/app/domains/competitors/service.py`（`create_link` 竞品已归档时禁止新建或复活关联，返回 409）；更新 `plan/architecture/file-index.md`；新增 `plan/handoffs/EC-022.md`。接口主体已由 EC-020/021 实现，本 EC 未新增接口，无迁移，未改路由与 Schema。
+- 测试结果：三个现有竞品 API 测试文件改动前 29 passed；新增测试加现有文件 45 passed；`ruff check`（新测试文件与 `service.py`）通过；完整 `python -m pytest tests/ecommerce/ -q` 341 passed，退出码 0。未运行 `tests/api/`、`tests/crud/`、`tests/test_rate_limit.py`。
+- 未解决问题：差异 B（自有商品反查竞品商品）、差异 C（名称搜索、关联列表按 `product_id` 筛选）按用户决定未做；EC-020/021 遗留的前端 OpenAPI SDK 重新生成仍待处理；测试与开发共用同一个数据库；改动未 commit。
+- 验收结论：用户于 2026-12-04 要求生成完成总结，视为验收通过。完成总结见 `plan/completed/03-第3周-竞品数据/EC-022-完成总结.md`。
 
 ## 阶段拆分评估（执行前）
 
