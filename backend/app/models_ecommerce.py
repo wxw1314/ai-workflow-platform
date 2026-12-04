@@ -80,6 +80,17 @@ class CollectionRunStatus(StrEnum):
     failed = "failed"
 
 
+class CompetitorStatus(StrEnum):
+    active = "active"
+    inactive = "inactive"
+    archived = "archived"
+
+
+class LinkStatus(StrEnum):
+    active = "active"
+    inactive = "inactive"
+
+
 class MetricName(StrEnum):
     revenue = "revenue"
     units_sold = "units_sold"
@@ -390,10 +401,23 @@ class PromotionProduct(SQLModel, table=True):
 
 class Competitor(MutableEcommerceBase, table=True):
     __tablename__ = "competitors"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "owner_id", "platform", "name",
+            name="uq_competitors_owner_platform_name",
+        ),
+        # 供 competitor_products 复合外键引用，保证 owner 一致
+        sa.UniqueConstraint("id", "owner_id", name="uq_competitors_id_owner"),
+    )
 
     name: str = Field(max_length=255, nullable=False)
     platform: Platform = Field(sa_column=enum_column(Platform, "ck_competitors_platform"))
     note: str | None = Field(default=None, max_length=1000)
+    status: CompetitorStatus = Field(
+        sa_column=enum_column(
+            CompetitorStatus, "ck_competitors_status", CompetitorStatus.active
+        )
+    )
 
 
 class CompetitorProduct(MutableEcommerceBase, table=True):
@@ -406,14 +430,25 @@ class CompetitorProduct(MutableEcommerceBase, table=True):
             name="uq_competitor_products_owner_competitor_external",
         ),
         sa.Index("ix_competitor_products_competitor", "competitor_id"),
+        # 供 competitor_product_links 复合外键引用
+        sa.UniqueConstraint("id", "owner_id", name="uq_competitor_products_id_owner"),
+        sa.ForeignKeyConstraint(
+            ["competitor_id", "owner_id"],
+            ["competitors.id", "competitors.owner_id"],
+            ondelete="CASCADE",
+            name="fk_competitor_products_competitor_owner",
+        ),
     )
 
-    competitor_id: uuid.UUID = Field(
-        foreign_key="competitors.id", nullable=False, ondelete="CASCADE"
-    )
+    competitor_id: uuid.UUID = Field(nullable=False)
     external_id: str = Field(max_length=128, nullable=False)
     display_name: str = Field(max_length=255, nullable=False)
     product_url: str | None = Field(default=None, max_length=1000)
+    status: CompetitorStatus = Field(
+        sa_column=enum_column(
+            CompetitorStatus, "ck_competitor_products_status", CompetitorStatus.active
+        )
+    )
 
 
 class CompetitorProductLink(SQLModel, table=True):
@@ -423,18 +458,34 @@ class CompetitorProductLink(SQLModel, table=True):
             "competitor_product_id", "product_id",
             name="uq_competitor_product_links_pair",
         ),
+        sa.ForeignKeyConstraint(
+            ["competitor_product_id", "owner_id"],
+            ["competitor_products.id", "competitor_products.owner_id"],
+            ondelete="CASCADE",
+            name="fk_competitor_product_links_cp_owner",
+        ),
+        sa.ForeignKeyConstraint(
+            ["product_id", "owner_id"],
+            ["products.id", "products.owner_id"],
+            ondelete="CASCADE",
+            name="fk_competitor_product_links_product_owner",
+        ),
+        sa.Index("ix_competitor_product_links_product_id", "product_id"),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     owner_id: uuid.UUID = Field(
         foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
     )
-    competitor_product_id: uuid.UUID = Field(
-        foreign_key="competitor_products.id", nullable=False, ondelete="CASCADE"
+    competitor_product_id: uuid.UUID = Field(nullable=False)
+    product_id: uuid.UUID = Field(nullable=False)
+    status: LinkStatus = Field(
+        sa_column=enum_column(
+            LinkStatus, "ck_competitor_product_links_status", LinkStatus.active
+        )
     )
-    product_id: uuid.UUID = Field(
-        foreign_key="products.id", nullable=False, ondelete="CASCADE"
-    )
+    created_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)
+    updated_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)
 
 
 class CollectionRun(EcommerceBase, table=True):

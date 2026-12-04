@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 
 from app.api.routes import (
+    competitor_products,
+    competitors,
     conversations,
     documents,
     inventory,
@@ -38,3 +40,5 @@ api_router.include_router(inventory.router)
 api_router.include_router(promotions.router)
 api_router.include_router(sales_stats.router)
 api_router.include_router(sales_performance.router)
+api_router.include_router(competitors.router)
+api_router.include_router(competitor_products.router)

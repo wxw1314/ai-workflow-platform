@@ -18,6 +18,7 @@ from app.models_ecommerce import (
     CollectionRunStatus,
     Competitor,
     CompetitorProduct,
+    CompetitorProductLink,
     CompetitorSnapshot,
     InventorySnapshot,
     Order,
@@ -540,3 +541,212 @@ def test_enum_members_match_data_dictionary() -> None:
         "taobao", "tmall", "jd", "pdd", "douyin", "xiaohongshu", "shopify", "other"
     }
     assert {s.value for s in SourceType} == {"manual", "import", "provider", "demo"}
+
+
+# ---------- EC-020 竞品与关联约束 ----------
+
+
+def _make_competitor(db: Session, owner_id, name: str = "竞品约束") -> Competitor:
+    competitor = Competitor(
+        owner_id=owner_id, name=name, platform=Platform.tmall, source_type=SourceType.manual
+    )
+    db.add(competitor)
+    db.commit()
+    db.refresh(competitor)
+    return competitor
+
+
+def _make_competitor_product(
+    db: Session, owner_id, competitor_id, external_id: str = "EXT-1"
+) -> CompetitorProduct:
+    item = CompetitorProduct(
+        owner_id=owner_id,
+        competitor_id=competitor_id,
+        external_id=external_id,
+        display_name="竞品商品",
+        source_type=SourceType.manual,
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+def test_competitor_name_unique_per_tenant_platform(db: Session, owner: User) -> None:
+    owner_id = owner.id
+    _make_competitor(db, owner_id, "同名竞品")
+    db.add(
+        Competitor(
+            owner_id=owner_id, name="同名竞品", platform=Platform.tmall,
+            source_type=SourceType.manual,
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db.commit()
+    db.rollback()
+    # 不同平台允许同名
+    db.add(
+        Competitor(
+            owner_id=owner_id, name="同名竞品", platform=Platform.jd,
+            source_type=SourceType.manual,
+        )
+    )
+    db.commit()
+
+
+def test_competitor_status_check_rejects_invalid_value(db: Session, owner: User) -> None:
+    competitor = _make_competitor(db, owner.id, "状态检查")
+    competitor_id = competitor.id
+    item = _make_competitor_product(db, owner.id, competitor_id)
+    item_id, owner_id = item.id, owner.id
+    for table, row_id in (
+        ("competitors", competitor_id),
+        ("competitor_products", item_id),
+    ):
+        with pytest.raises(IntegrityError):
+            db.execute(
+                text(f"UPDATE {table} SET status = 'bogus' WHERE id = :i"), {"i": row_id}
+            )
+        db.rollback()
+    product = make_product(db, owner, sku="SKU-EC020-STATUS")
+    link = CompetitorProductLink(
+        owner_id=owner_id, competitor_product_id=item_id, product_id=product.id
+    )
+    db.add(link)
+    db.commit()
+    # 关联状态只允许 active / inactive，archived 不合法
+    with pytest.raises(IntegrityError):
+        db.execute(
+            text("UPDATE competitor_product_links SET status = 'archived' WHERE id = :i"),
+            {"i": link.id},
+        )
+    db.rollback()
+
+
+def test_competitor_owner_must_match_across_tables(db: Session, owner: User) -> None:
+    """复合外键：竞品商品、关联行的 owner 必须与父行一致。"""
+    other = crud.create_user(
+        session=db,
+        user_create=UserCreate(
+            email=f"ec020-owner-{datetime.now(UTC).timestamp()}@example.com",
+            password="password12345",
+        ),
+    )
+    other_id = other.id
+    try:
+        owner_id = owner.id
+        own_competitor = _make_competitor(db, owner_id, "自有竞品")
+        foreign_competitor = _make_competitor(db, other_id, "他人竞品")
+        own_item = _make_competitor_product(db, owner_id, own_competitor.id, "OWN")
+        foreign_item = _make_competitor_product(db, other_id, foreign_competitor.id, "FOR")
+        own_product = make_product(db, owner, sku="SKU-EC020-OWN")
+        foreign_product = make_product(db, other, sku="SKU-EC020-FOR")
+        foreign_competitor_id = foreign_competitor.id
+        own_item_id, foreign_item_id = own_item.id, foreign_item.id
+        own_product_id, foreign_product_id = own_product.id, foreign_product.id
+
+        # 竞品商品：owner 与竞品 owner 不一致
+        db.add(
+            CompetitorProduct(
+                owner_id=owner_id, competitor_id=foreign_competitor_id,
+                external_id="BAD", display_name="x", source_type=SourceType.manual,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+        # 关联行：每种跨 owner 组合都应违反某个复合外键
+        cases = [
+            (owner_id, foreign_item_id, own_product_id),
+            (owner_id, own_item_id, foreign_product_id),
+            (other_id, own_item_id, foreign_product_id),
+            (other_id, foreign_item_id, own_product_id),
+        ]
+        for link_owner, item_id, prod_id in cases:
+            db.add(
+                CompetitorProductLink(
+                    owner_id=link_owner, competitor_product_id=item_id, product_id=prod_id
+                )
+            )
+            with pytest.raises(IntegrityError):
+                db.commit()
+            db.rollback()
+
+        # owner 一致时可写入，且同一对不能重复
+        db.add(
+            CompetitorProductLink(
+                owner_id=owner_id, competitor_product_id=own_item_id,
+                product_id=own_product_id,
+            )
+        )
+        db.commit()
+        db.add(
+            CompetitorProductLink(
+                owner_id=owner_id, competitor_product_id=own_item_id,
+                product_id=own_product_id,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+    finally:
+        db.rollback()
+        db.execute(text("DELETE FROM \"user\" WHERE id = :uid"), {"uid": other_id})
+        db.commit()
+
+
+def test_competitor_links_product_id_index_exists(db: Session) -> None:
+    row = db.execute(
+        text(
+            "SELECT 1 FROM pg_indexes WHERE tablename = 'competitor_product_links'"
+            " AND indexname = 'ix_competitor_product_links_product_id'"
+        )
+    ).first()
+    assert row is not None
+
+
+def test_competitor_links_cascade_on_product_and_competitor_product_delete(
+    db: Session, owner: User
+) -> None:
+    owner_id = owner.id
+    competitor = _make_competitor(db, owner_id, "级联竞品")
+    competitor_id = competitor.id
+    item_a = _make_competitor_product(db, owner_id, competitor_id, "CA")
+    item_b = _make_competitor_product(db, owner_id, competitor_id, "CB")
+    product_a = make_product(db, owner, sku="SKU-EC020-CA")
+    product_b = make_product(db, owner, sku="SKU-EC020-CB")
+    item_a_id, item_b_id = item_a.id, item_b.id
+    product_a_id, product_b_id = product_a.id, product_b.id
+    db.add(
+        CompetitorProductLink(
+            owner_id=owner_id, competitor_product_id=item_a_id, product_id=product_a_id
+        )
+    )
+    db.add(
+        CompetitorProductLink(
+            owner_id=owner_id, competitor_product_id=item_b_id, product_id=product_b_id
+        )
+    )
+    db.commit()
+
+    def count(column: str, value) -> int:
+        return db.execute(
+            text(f"SELECT count(*) FROM competitor_product_links WHERE {column} = :v"),
+            {"v": value},
+        ).scalar_one()
+
+    db.execute(text("DELETE FROM products WHERE id = :i"), {"i": product_a_id})
+    db.commit()
+    assert count("product_id", product_a_id) == 0
+    db.execute(text("DELETE FROM competitor_products WHERE id = :i"), {"i": item_b_id})
+    db.commit()
+    assert count("competitor_product_id", item_b_id) == 0
+    # 删除竞品级联删除其竞品商品
+    db.execute(text("DELETE FROM competitors WHERE id = :i"), {"i": competitor_id})
+    db.commit()
+    remaining = db.execute(
+        text("SELECT count(*) FROM competitor_products WHERE competitor_id = :i"),
+        {"i": competitor_id},
+    ).scalar_one()
+    assert remaining == 0
