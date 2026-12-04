@@ -554,6 +554,13 @@ class CompetitorSnapshot(EcommerceBase, table=True):
             unique=True,
         ),
         sa.Index("ix_competitor_snapshots_product_observed", "competitor_product_id", "observed_at"),
+        # EC-021：保证快照 owner 与竞品商品 owner 一致（沿用 EC-014/EC-020 模式）
+        sa.ForeignKeyConstraint(
+            ["competitor_product_id", "owner_id"],
+            ["competitor_products.id", "competitor_products.owner_id"],
+            ondelete="CASCADE",
+            name="fk_competitor_snapshots_cp_owner",
+        ),
     )
 
     competitor_product_id: uuid.UUID = Field(
@@ -571,4 +578,6 @@ class CompetitorSnapshot(EcommerceBase, table=True):
         sa_column=enum_column(SnapshotStatus, "ck_competitor_snapshots_status")
     )
     observed_at: datetime = Field(nullable=False)
+    # EC-021：来源页面自身标注的更新时间；来源未提供时为 NULL，不用采集时间代替
+    source_updated_at: datetime | None = Field(default=None)
     collected_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)

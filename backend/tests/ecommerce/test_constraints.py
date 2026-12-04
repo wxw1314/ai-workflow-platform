@@ -750,3 +750,131 @@ def test_competitor_links_cascade_on_product_and_competitor_product_delete(
         {"i": competitor_id},
     ).scalar_one()
     assert remaining == 0
+
+
+# ---------- EC-021 竞品价格快照 ----------
+
+
+def _make_cp_for(db: Session, owner: User, tag: str) -> CompetitorProduct:
+    competitor = _make_competitor(db, owner.id, f"快照竞品-{tag}")
+    return _make_competitor_product(db, owner.id, competitor.id, f"SNAP-{tag}")
+
+
+def test_competitor_snapshot_owner_must_match_competitor_product(
+    db: Session, owner: User
+) -> None:
+    other_email = f"ec021-other-{datetime.now(UTC).timestamp()}@example.com"
+    other = crud.create_user(
+        session=db, user_create=UserCreate(email=other_email, password="password12345")
+    )
+    other_id = other.id
+    try:
+        item = _make_cp_for(db, owner, "owner-fk")
+        db.add(
+            CompetitorSnapshot(
+                owner_id=other_id,
+                competitor_product_id=item.id,
+                price=Decimal("10.00"),
+                status=SnapshotStatus.ok,
+                observed_at=BASE_TIME,
+                source_type=SourceType.provider,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+    finally:
+        db.rollback()
+        db.execute(text('DELETE FROM "user" WHERE id = :uid'), {"uid": other_id})
+        db.commit()
+
+
+def test_competitor_snapshot_source_updated_at_nullable_and_preserved(
+    db: Session, owner: User
+) -> None:
+    item = _make_cp_for(db, owner, "src-upd")
+    src_updated = BASE_TIME - timedelta(hours=2)
+    db.add(
+        CompetitorSnapshot(
+            owner_id=owner.id,
+            competitor_product_id=item.id,
+            price=Decimal("10.00"),
+            status=SnapshotStatus.ok,
+            observed_at=BASE_TIME,
+            source_updated_at=src_updated,
+            source_type=SourceType.provider,
+            source_ref="with",
+        )
+    )
+    db.add(
+        CompetitorSnapshot(
+            owner_id=owner.id,
+            competitor_product_id=item.id,
+            price=Decimal("10.00"),
+            status=SnapshotStatus.ok,
+            observed_at=BASE_TIME,
+            source_type=SourceType.provider,
+            source_ref="without",
+        )
+    )
+    db.commit()
+    rows = dict(
+        db.execute(
+            text(
+                "SELECT source_ref, source_updated_at FROM competitor_snapshots "
+                "WHERE competitor_product_id = :cid"
+            ),
+            {"cid": item.id},
+        ).all()
+    )
+    assert rows["with"] == src_updated
+    assert rows["without"] is None
+
+
+def test_competitor_snapshot_different_sources_coexist_at_same_time(
+    db: Session, owner: User
+) -> None:
+    item = _make_cp_for(db, owner, "multi-src")
+    for ref, price in (("src-a", "10.00"), ("src-b", "12.00")):
+        db.add(
+            CompetitorSnapshot(
+                owner_id=owner.id,
+                competitor_product_id=item.id,
+                price=Decimal(price),
+                status=SnapshotStatus.ok,
+                observed_at=BASE_TIME,
+                source_type=SourceType.provider,
+                source_ref=ref,
+            )
+        )
+    db.commit()
+    count = db.execute(
+        text("SELECT count(*) FROM competitor_snapshots WHERE competitor_product_id = :cid"),
+        {"cid": item.id},
+    ).scalar_one()
+    assert count == 2
+
+
+def test_competitor_snapshot_cascades_with_competitor_product(
+    db: Session, owner: User
+) -> None:
+    item = _make_cp_for(db, owner, "cascade")
+    item_id = item.id
+    db.add(
+        CompetitorSnapshot(
+            owner_id=owner.id,
+            competitor_product_id=item_id,
+            price=Decimal("10.00"),
+            status=SnapshotStatus.ok,
+            observed_at=BASE_TIME,
+            source_type=SourceType.provider,
+        )
+    )
+    db.commit()
+    db.execute(text("DELETE FROM competitor_products WHERE id = :i"), {"i": item_id})
+    db.commit()
+    remaining = db.execute(
+        text("SELECT count(*) FROM competitor_snapshots WHERE competitor_product_id = :i"),
+        {"i": item_id},
+    ).scalar_one()
+    assert remaining == 0
