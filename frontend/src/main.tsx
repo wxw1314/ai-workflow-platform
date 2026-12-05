@@ -16,7 +16,8 @@ import { routeTree } from "./routeTree.gen"
 
 client.setConfig({
   baseURL: import.meta.env.VITE_API_URL ?? "",
-  auth: () => localStorage.getItem("access_token") || "",
+  // 会话凭证通过 httpOnly Cookie 携带，JS 无法读取 Token
+  withCredentials: true,
 })
 
 const handleApiError = (error: Error) => {
@@ -24,7 +25,7 @@ const handleApiError = (error: Error) => {
     error instanceof AxiosError &&
     [401, 403].includes(error.response?.status ?? 0)
   ) {
-    localStorage.removeItem("access_token")
+    document.cookie = "auth_present=; Max-Age=0; path=/"
     window.location.href = "/login"
   }
 }
