@@ -4,7 +4,7 @@
 - **所属阶段：** 第4周
 - **优先级：** P0
 - **依赖：** EC-010, EC-015, EC-021, EC-027
-- **状态：** 未开始
+- **状态：** 已完成（2026-12-07 验收）
 
 ## 1. 目标与用户价值
 
@@ -64,10 +64,10 @@ Service 单测、权限测试、查询性能与边界测试。
 
 ## 12. 验收记录
 
-- 实际修改：
-- 测试结果：
-- 未解决问题：
-- 验收结论：
+- 实际修改：新增 `backend/app/domains/analysis/query_schemas.py`、`backend/app/domains/analysis/query_service.py`、`backend/tests/ecommerce/test_query_service.py`；更新 `plan/architecture/file-index.md`；新增 `plan/handoffs/EC-031.md`。未改动既有 Service、路由、模型、迁移和 OpenAPI SDK。
+- 测试结果：`pytest tests/ecommerce/test_query_service.py -q` → 35 passed；与 `test_dependency_direction.py` 同跑通过；`ruff check`、`ruff format --check` 通过。
+- 未解决问题：门面未接入路由与 Agent Tool（由后续 EC 承接）；排名接口无上游总数，`total` 取当前页条数。
+- 验收结论：2026-12-07 用户确认验收，归档为 [EC-031-完成总结](../../completed/04-第4周-经营分析Agent/EC-031-完成总结.md)。
 
 ## 阶段拆分评估（执行前）
 

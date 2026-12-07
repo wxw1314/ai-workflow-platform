@@ -75,6 +75,9 @@
 | `backend/tests/ecommerce/test_competitor_analysis_api.py` | 分析 API 测试（8 个用例）：证据可追溯（来源/观测与采集时间/限制说明）、显式快照参数 422/404、跨租户 404、价差输出、对比上限 422、只读与未认证 | 电商 / 竞品 | EC-027 | 2026-12-04 |
 | `backend/app/domains/analysis/evidence_schemas.py` | 经营分析证据与结论引用契约，复用 RAG 文档与分块 ID、竞品快照 ID，校验证据可用性和比较口径 | 电商 / 经营分析 | EC-030 | 2026-12-07 |
 | `backend/tests/ecommerce/test_evidence_schemas.py` | 证据契约测试，覆盖 JSON 序列化、来源缺失、结论引用与多来源冲突 | 电商 / 经营分析 | EC-030 | 2026-12-07 |
+| `backend/app/domains/analysis/query_schemas.py` | 只读查询门面契约：`QueryContext`（仅服务端可信 owner_id）、`PageParams`（默认 20/上限 100）、`QueryPeriod`（day/instant）、`QueryPage`/`QueryValue` 结果信封、`QueryError`/`QueryErrorCode`、时间范围校验（上限 366 天） | 电商 / 经营分析 | EC-031 | 2026-12-07 |
+| `backend/app/domains/analysis/query_service.py` | 只读查询门面（15 个函数）：商品、销售聚合/汇总/趋势/排名、日指标与流量、库存、促销、竞品与快照、竞品价格变化/价差；统一分页与时间范围、异常映射为 `QueryError`、无裸 SQL、全部委托既有域 Service 并携带 owner 过滤 | 电商 / 经营分析 | EC-031 | 2026-12-07 |
+| `backend/tests/ecommerce/test_query_service.py` | 门面测试（35 个用例）：上下文不可变、分页与时间范围边界、跨租户隔离与 404、空结果与缺失字段标注、上游异常映射、源码无裸 SQL 静态检查 | 电商 / 经营分析 | EC-031 | 2026-12-07 |
 | `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
