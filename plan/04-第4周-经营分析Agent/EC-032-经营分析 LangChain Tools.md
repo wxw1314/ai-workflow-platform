@@ -4,7 +4,7 @@
 - **所属阶段：** 第4周
 - **优先级：** P0
 - **依赖：** EC-031, EC-030
-- **状态：** 未开始
+- **状态：** 已完成（2026-12-07 验收）
 
 ## 1. 目标与用户价值
 
@@ -64,10 +64,10 @@ Agent 只能通过白名单工具读取业务数据，工具调用可观测。
 
 ## 12. 验收记录
 
-- 实际修改：
-- 测试结果：
-- 未解决问题：
-- 验收结论：
+- 实际修改：新增 `backend/app/domains/analysis/agent_tools.py`（8 个只读工具、`ToolCallGuard`、白名单常量）；在 `backend/app/domains/analysis/query_service.py` 新增 `sales_compare`、`competitor_products` 两个只读委托函数；新增 `backend/tests/ecommerce/test_agent_tools.py`。
+- 测试结果：`pytest tests/ecommerce/test_agent_tools.py -q` 23 项通过；与 `test_query_service.py`、`test_dependency_direction.py` 同跑 38 项通过；ruff lint/format 通过。
+- 未解决问题：工具尚未接入 LangGraph 图（EC-035）；`query_products` 无关键词搜索；调用时长为软预算。
+- 验收结论：已完成（2026-12-07 用户确认验收）。详见 [EC-032-完成总结](../../../plan/completed/04-第4周-经营分析Agent/EC-032-完成总结.md)。
 
 ## 阶段拆分评估（执行前）
 
