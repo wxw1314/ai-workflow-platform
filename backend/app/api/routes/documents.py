@@ -1,7 +1,8 @@
 import logging
+from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 
 from app import crud
 from app.api.deps import CurrentUser, SessionDep
@@ -49,6 +50,9 @@ async def upload_document(
     current_user: CurrentUser,
     knowledge_base_id: UUID,
     file: UploadFile = File(...),
+    # 可选元数据（EC-034）：版本标识与失效时间用于让 Agent 区分现行规则和历史规则
+    version: str | None = Form(default=None, max_length=64),
+    effective_until: datetime | None = Form(default=None),
 ):
     # 1. 验证知识库属于当前用户
     get_owned_knowledge_base(
@@ -97,6 +101,9 @@ async def upload_document(
             size=file_size,
             storage_path=storage_path,
             knowledge_base_id=knowledge_base_id,
+            # 可选的版本与失效时间：为空表示未标注版本、长期有效
+            version=version,
+            effective_until=effective_until,
         )
 
         session.add(document)

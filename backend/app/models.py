@@ -1,6 +1,8 @@
 import uuid
 from datetime import UTC, datetime
+from enum import StrEnum
 
+import sqlalchemy as sa
 from pydantic import EmailStr
 from sqlalchemy import Column, Text
 from sqlmodel import Field, Relationship, SQLModel
@@ -134,18 +136,34 @@ class NewPassword(SQLModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
 
+class KnowledgeBaseCategory(StrEnum):
+    """知识库分类（EC-034）。
+
+    只允许规划的四类经营资料和兜底分类，避免出现无法预期归类的知识库；
+    分类由 API 配置，Agent 检索时可按分类缩小范围。
+    """
+
+    product_info = "product_info"  # 产品资料
+    pricing_strategy = "pricing_strategy"  # 定价策略
+    business_rules = "business_rules"  # 经营规范
+    historical_reports = "historical_reports"  # 历史报告
+    other = "other"  # 其他
+
+
 class KnowledgeBaseBase(SQLModel):
     name: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=1000)
 
 
 class KnowledgeBaseCreate(KnowledgeBaseBase):
-    pass
+    # 新建知识库必须落在已知分类内；未指定时归入 other
+    category: KnowledgeBaseCategory = Field(default=KnowledgeBaseCategory.other)
 
 
 class KnowledgeBaseUpdate(SQLModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=1000)
+    category: KnowledgeBaseCategory | None = Field(default=None)
 
 
 class KnowledgeBase(KnowledgeBaseBase, table=True):
@@ -153,6 +171,25 @@ class KnowledgeBase(KnowledgeBaseBase, table=True):
 
     created_at: datetime | None = Field(
         default_factory=get_datetime_utc
+    )
+
+    # 分类用 VARCHAR + CHECK 约束存储，不使用 PostgreSQL enum 类型，
+    # 与 models_ecommerce.py 的枚举约定保持一致，便于后续演进。
+    category: KnowledgeBaseCategory = Field(
+        default=KnowledgeBaseCategory.other,
+        sa_column=sa.Column(
+            sa.Enum(
+                KnowledgeBaseCategory,
+                native_enum=False,
+                create_constraint=True,
+                name="ck_knowledgebase_category",
+                values_callable=lambda enum_cls: [item.value for item in enum_cls],
+                length=32,
+            ),
+            nullable=False,
+            default=KnowledgeBaseCategory.other,
+            server_default=KnowledgeBaseCategory.other.value,
+        ),
     )
 
     owner_id: uuid.UUID = Field(
@@ -174,6 +211,8 @@ class KnowledgeBase(KnowledgeBaseBase, table=True):
 class KnowledgeBasePublic(KnowledgeBaseBase):
     id: uuid.UUID
     owner_id: uuid.UUID
+    # 分类对外可见，供前端按"产品资料/定价策略/经营规范/历史报告"分组展示
+    category: KnowledgeBaseCategory = KnowledgeBaseCategory.other
     created_at: datetime | None = None
 
 
@@ -197,6 +236,13 @@ class Document(DocumentBase, table=True):
     # 文件在服务器上的相对存储路径
     storage_path: str = Field(max_length=1000)
 
+    # 文档版本标识（如 "2026Q4-v2"），由上传方填写；为空表示未标注版本
+    version: str | None = Field(default=None, max_length=64)
+
+    # 规则/资料的失效时间（UTC）；为空表示长期有效。
+    # 检索仍会返回过期文档，但会标记 is_expired，避免被当作现行规则。
+    effective_until: datetime | None = Field(default=None)
+
     knowledge_base_id: uuid.UUID = Field(
         foreign_key="knowledgebase.id",
         nullable=False,
@@ -214,6 +260,9 @@ class Document(DocumentBase, table=True):
 class DocumentPublic(DocumentBase):
     id: uuid.UUID
     knowledge_base_id: uuid.UUID
+    # 版本与有效期对外可见，前端据此提示"该规则已过期"
+    version: str | None = None
+    effective_until: datetime | None = None
     created_at: datetime | None = None
 
 
@@ -272,6 +321,14 @@ class RetrievedChunkPublic(SQLModel):
     content: str
     character_count: int
     score: float
+    # 文档来源与片段定位（EC-034）：前端据此展示"出自哪个文件第几段"
+    filename: str | None = None
+    chunk_index: int | None = None
+    # 知识库分类、文档版本与失效时间；is_expired 提示该规则已过期
+    category: str | None = None
+    version: str | None = None
+    effective_until: datetime | None = None
+    is_expired: bool = False
 
 class KnowledgeBaseAgentRequest(SQLModel):
     session_id: uuid.UUID
