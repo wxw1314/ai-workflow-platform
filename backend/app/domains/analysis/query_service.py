@@ -34,10 +34,11 @@ from app.domains.competitors.analysis_service import (
     compute_price_change,
     compute_price_gap,
 )
-from app.domains.competitors.schemas import CompetitorPublic
+from app.domains.competitors.schemas import CompetitorProductPublic, CompetitorPublic
 from app.domains.competitors.service import (
     CompetitorNotFoundError,
     CompetitorProductNotFoundError,
+    get_competitor_products,
     get_competitors,
 )
 from app.domains.competitors.snapshot_schemas import CompetitorSnapshotPublic
@@ -76,8 +77,8 @@ from app.domains.sales.promotion_service import (
     PromotionRangeError,
     list_promotions,
 )
-from app.domains.sales.stats_schemas import AggregateSales
-from app.domains.sales.stats_service import aggregate_sales
+from app.domains.sales.stats_schemas import AggregateSales, CompareSales
+from app.domains.sales.stats_service import aggregate_sales, compare_sales
 
 # 上游异常 → 统一错误码。顺序有意义：_call 按顺序 isinstance 匹配，
 # 第一个命中即生效，因此更具体的异常必须排在父类之前
@@ -302,6 +303,45 @@ def sales_summary(
         period=_day_period(date_from, date_to),
         is_empty=empty,
         notes=("no counted orders in the given period",) if empty else (),
+    )
+
+
+def sales_compare(
+    session: Session,
+    context: QueryContext,
+    *,
+    product_id: uuid.UUID,
+    base_from: date,
+    base_to: date,
+    current_from: date,
+    current_to: date,
+    allow_overlap: bool = False,
+) -> QueryValue:
+    """单商品双期销售对比。
+
+    两个区间分别校验范围；默认拒绝区间重叠（allow_overlap=True 时附警告继续）。
+    变化率由上游计算：基期为 0 时返回 not_computable，不输出无穷大。
+    """
+    validate_date_range(base_from, base_to)
+    validate_date_range(current_from, current_to)
+    comparison: CompareSales = _call(
+        compare_sales,
+        session=session,
+        owner_id=context.owner_id,
+        product_id=product_id,
+        base_from=base_from,
+        base_to=base_to,
+        current_from=current_from,
+        current_to=current_to,
+        allow_overlap=allow_overlap,
+    )
+    # 对比覆盖两个不连续区间，单个 QueryPeriod 无法表达，具体窗口见 data 中的日期字段。
+    return _value(
+        source="sales.compare",
+        value=comparison,
+        notes=(
+            "comparison covers two periods; see base_period and current_period for exact windows",
+        ),
     )
 
 
@@ -569,6 +609,39 @@ def competitors(
         total=total,
         page=page,
         notes=() if total else ("no competitors recorded",),
+    )
+
+
+def competitor_products(
+    session: Session,
+    context: QueryContext,
+    *,
+    competitor_id: uuid.UUID | None = None,
+    status=None,
+    skip: int = 0,
+    limit: int = DEFAULT_PAGE_LIMIT,
+) -> QueryPage:
+    """竞品商品列表；可按竞品过滤。
+
+    只按 owner 过滤：传入其他租户的 competitor_id 时返回空列表，
+    不暴露该竞品是否存在。
+    """
+    page = _page_params(skip, limit)
+    records, total = _call(
+        get_competitor_products,
+        session=session,
+        owner_id=context.owner_id,
+        skip=page.skip,
+        limit=page.limit,
+        competitor_id=competitor_id,
+        status=status,
+    )
+    return _page(
+        source="competitors.products",
+        items=[CompetitorProductPublic.model_validate(r) for r in records],
+        total=total,
+        page=page,
+        notes=() if total else ("no competitor products matched the given filters",),
     )
 
 
