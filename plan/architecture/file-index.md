@@ -73,6 +73,8 @@
 | `backend/app/api/routes/competitor_analysis.py` | 竞品价格分析只读路由：`GET /competitor-products/{id}/price-change`、`GET /products/{id}/price-gap`；跨租户与不存在对象 404、参数非法与超限 422，无法计算仍返回 200+status/reason/limitations | 电商 / 竞品 | EC-027 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_analysis_service.py` | 分析 Service 测试（24 个用例）：Decimal 精度、零基期、币种不一致、同刻多来源、来源冲突、空值与非 ok 快照、乱序、新鲜度与采集滞后、显式快照校验、跨租户、归档、关联状态、对比上限 | 电商 / 竞品 | EC-027 | 2026-12-04 |
 | `backend/tests/ecommerce/test_competitor_analysis_api.py` | 分析 API 测试（8 个用例）：证据可追溯（来源/观测与采集时间/限制说明）、显式快照参数 422/404、跨租户 404、价差输出、对比上限 422、只读与未认证 | 电商 / 竞品 | EC-027 | 2026-12-04 |
+| `backend/app/domains/analysis/evidence_schemas.py` | 经营分析证据与结论引用契约，复用 RAG 文档与分块 ID、竞品快照 ID，校验证据可用性和比较口径 | 电商 / 经营分析 | EC-030 | 2026-12-07 |
+| `backend/tests/ecommerce/test_evidence_schemas.py` | 证据契约测试，覆盖 JSON 序列化、来源缺失、结论引用与多来源冲突 | 电商 / 经营分析 | EC-030 | 2026-12-07 |
 | `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
