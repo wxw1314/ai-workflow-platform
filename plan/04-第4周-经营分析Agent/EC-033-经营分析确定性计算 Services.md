@@ -4,7 +4,7 @@
 - **所属阶段：** 第4周
 - **优先级：** P0
 - **依赖：** EC-015, EC-027, EC-030
-- **状态：** 未开始
+- **状态：** 已完成（2026-12-07 验收）
 
 ## 1. 目标与用户价值
 
@@ -13,6 +13,7 @@
 ## 2. 功能范围
 
 ### 本次包含
+
 - calculate_sales_change。
 - calculate_conversion_change（数据支持时）。
 - calculate_price_gap。
@@ -20,6 +21,7 @@
 - build_evidence_bundle。
 
 ### 本次不包含
+
 - 不重建现有 FastAPI、Agent、RAG、SSE、Checkpointer、Milvus 或前端基础设施。
 - 不实现本文件未列出的相邻业务功能。
 
@@ -67,10 +69,10 @@
 
 ## 12. 验收记录
 
-- 实际修改：
-- 测试结果：
-- 未解决问题：
-- 验收结论：
+- 实际修改：新增 `backend/app/domains/analysis/computation_schemas.py`（计算契约与中文注释）、`backend/app/domains/analysis/computation_service.py`（calculate_sales_change、calculate_conversion_change、calculate_price_gap、detect_sales_anomalies、build_evidence_bundle）、`backend/tests/ecommerce/test_computation_service.py`（34 项测试）；新增交接 `plan/handoffs/EC-033.md`。无数据库迁移、无路由/SDK 变更。
+- 测试结果：`../.venv/bin/python -m pytest --noconftest tests/ecommerce/test_computation_service.py -q` 34 项通过；加 `test_evidence_schemas.py`、`test_dependency_direction.py` 共 71 项通过；`ruff check`、`ruff format --check`、`git diff --check` 通过。
+- 未解决问题：店铺级双期聚合需调用方组合既有 `sales_summary`；转化率依赖数据集提供 `visits`；异常检测为统计候选，需结合覆盖率与断档解释。
+- 验收结论：已验收通过（2026-12-07），完成总结见 [EC-033-完成总结](../../completed/04-第4周-经营分析Agent/EC-033-完成总结.md)。
 
 ## 阶段拆分评估（执行前）
 
@@ -87,4 +89,3 @@
 - 已核验且未变化的文件可复用既有结论；代码、分支、依赖或配置发生变化时，重新检查受影响文件及必要调用方。
 - 不得默认全仓库扫描；不得为节省 Token 跳过权限、安全、迁移和测试检查。
 - 阶段结束更新 handoff；整个 EC 验收后更新 completed 总结及受影响的 architecture 档案。
-

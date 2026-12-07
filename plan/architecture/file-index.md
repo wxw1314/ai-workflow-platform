@@ -78,6 +78,9 @@
 | `backend/app/domains/analysis/query_schemas.py` | 只读查询门面契约：`QueryContext`（仅服务端可信 owner_id）、`PageParams`（默认 20/上限 100）、`QueryPeriod`（day/instant）、`QueryPage`/`QueryValue` 结果信封、`QueryError`/`QueryErrorCode`、时间范围校验（上限 366 天） | 电商 / 经营分析 | EC-031 | 2026-12-07 |
 | `backend/app/domains/analysis/query_service.py` | 只读查询门面（15 个函数）：商品、销售聚合/汇总/趋势/排名、日指标与流量、库存、促销、竞品与快照、竞品价格变化/价差；统一分页与时间范围、异常映射为 `QueryError`、无裸 SQL、全部委托既有域 Service 并携带 owner 过滤 | 电商 / 经营分析 | EC-031 | 2026-12-07 |
 | `backend/tests/ecommerce/test_query_service.py` | 门面测试（35 个用例）：上下文不可变、分页与时间范围边界、跨租户隔离与 404、空结果与缺失字段标注、上游异常映射、源码无裸 SQL 静态检查 | 电商 / 经营分析 | EC-031 | 2026-12-07 |
+| `backend/app/domains/analysis/computation_schemas.py` | 确定性计算契约：`SalesPeriodInput`（商品/店铺级、缺失值、演示标识）、`ChangeMetric`/`SalesChange`、`ConversionChange`、`PricePoint`/`PriceGapResult`、`AnomalyThresholds`/`AnomalyReport`、`ComputationError` | 电商 / 经营分析 | EC-033 | 2026-12-07 |
+| `backend/app/domains/analysis/computation_service.py` | 纯 Python 确定性计算（不读库、不联网）：销量变化、转化变化、价差、修正 z 分数异常检测、证据包组装；缺失不补 0、零基期不出无穷、阈值与覆盖率随结果回传 | 电商 / 经营分析 | EC-033 | 2026-12-07 |
+| `backend/tests/ecommerce/test_computation_service.py` | 确定性计算测试（34 个用例）：正常/零基期/缺失/币种不一致/小样本、表驱动与人工计算对照、价差边界与上限、异常断档/方向/重复日期/混合币种、证据包可追溯与序列化 | 电商 / 经营分析 | EC-033 | 2026-12-07 |
 | `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
