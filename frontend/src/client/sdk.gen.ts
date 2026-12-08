@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { conversationsCreateConversationData, conversationsCreateConversationErrors, conversationsCreateConversationResponses, conversationsDeleteConversationData, conversationsDeleteConversationErrors, conversationsDeleteConversationResponses, conversationsReadConversationData, conversationsReadConversationErrors, conversationsReadConversationMessagesData, conversationsReadConversationMessagesErrors, conversationsReadConversationMessagesResponses, conversationsReadConversationResponses, conversationsReadConversationsData, conversationsReadConversationsErrors, conversationsReadConversationsResponses, conversationsUpdateConversationData, conversationsUpdateConversationErrors, conversationsUpdateConversationResponses, documentsProcessDocumentEndpointData, documentsProcessDocumentEndpointErrors, documentsProcessDocumentEndpointResponses, documentsReadDocumentChunksData, documentsReadDocumentChunksErrors, documentsReadDocumentChunksResponses, documentsReadDocumentData, documentsReadDocumentErrors, documentsReadDocumentResponses, documentsReadDocumentsData, documentsReadDocumentsErrors, documentsReadDocumentsResponses, documentsRemoveDocumentData, documentsRemoveDocumentErrors, documentsRemoveDocumentResponses, documentsUploadDocumentData, documentsUploadDocumentErrors, documentsUploadDocumentResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, knowledgeBaseAgentRunKnowledgeBaseAgentData, knowledgeBaseAgentRunKnowledgeBaseAgentErrors, knowledgeBaseAgentRunKnowledgeBaseAgentResponses, knowledgeBaseAgentStreamKnowledgeBaseAgentData, knowledgeBaseAgentStreamKnowledgeBaseAgentErrors, knowledgeBaseAgentStreamKnowledgeBaseAgentResponses, knowledgeBaseAskKnowledgeBaseData, knowledgeBaseAskKnowledgeBaseErrors, knowledgeBaseAskKnowledgeBaseResponses, knowledgeBasesCreateKnowledgeBaseData, knowledgeBasesCreateKnowledgeBaseErrors, knowledgeBasesCreateKnowledgeBaseResponses, knowledgeBasesDeleteKnowledgeBaseData, knowledgeBasesDeleteKnowledgeBaseErrors, knowledgeBasesDeleteKnowledgeBaseResponses, knowledgeBaseSearchKnowledgeBaseData, knowledgeBaseSearchKnowledgeBaseErrors, knowledgeBaseSearchKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBaseData, knowledgeBasesReadKnowledgeBaseErrors, knowledgeBasesReadKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBasesData, knowledgeBasesReadKnowledgeBasesErrors, knowledgeBasesReadKnowledgeBasesResponses, knowledgeBasesUpdateKnowledgeBaseData, knowledgeBasesUpdateKnowledgeBaseErrors, knowledgeBasesUpdateKnowledgeBaseResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginLogoutData, loginLogoutResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { analysisAgentCreateAnalysisConversationData, analysisAgentCreateAnalysisConversationErrors, analysisAgentCreateAnalysisConversationResponses, analysisAgentDeleteAnalysisConversationData, analysisAgentDeleteAnalysisConversationErrors, analysisAgentDeleteAnalysisConversationResponses, analysisAgentListAnalysisConversationsData, analysisAgentListAnalysisConversationsResponses, analysisAgentReadAnalysisConversationMessagesData, analysisAgentReadAnalysisConversationMessagesErrors, analysisAgentReadAnalysisConversationMessagesResponses, analysisAgentRunAnalysisAgentData, analysisAgentRunAnalysisAgentErrors, analysisAgentRunAnalysisAgentResponses, analysisAgentStreamAnalysisAgentData, analysisAgentStreamAnalysisAgentErrors, analysisAgentStreamAnalysisAgentResponses, competitorAnalysisGetPriceChangeData, competitorAnalysisGetPriceChangeErrors, competitorAnalysisGetPriceChangeResponses, competitorAnalysisGetPriceGapData, competitorAnalysisGetPriceGapErrors, competitorAnalysisGetPriceGapResponses, competitorImportsDownloadTemplateData, competitorImportsDownloadTemplateResponses, competitorImportsImportCsvData, competitorImportsImportCsvErrors, competitorImportsImportCsvResponses, competitorImportsPreviewImportData, competitorImportsPreviewImportErrors, competitorImportsPreviewImportResponses, competitorImportsReadImportBatchesData, competitorImportsReadImportBatchesErrors, competitorImportsReadImportBatchesResponses, competitorProductsArchiveCompetitorProductEndpointData, competitorProductsArchiveCompetitorProductEndpointErrors, competitorProductsArchiveCompetitorProductEndpointResponses, competitorProductsCreateCompetitorProductEndpointData, competitorProductsCreateCompetitorProductEndpointErrors, competitorProductsCreateCompetitorProductEndpointResponses, competitorProductsCreateLinkEndpointData, competitorProductsCreateLinkEndpointErrors, competitorProductsCreateLinkEndpointResponses, competitorProductsGetCompetitorProductEndpointData, competitorProductsGetCompetitorProductEndpointErrors, competitorProductsGetCompetitorProductEndpointResponses, competitorProductsListCompetitorProductsData, competitorProductsListCompetitorProductsErrors, competitorProductsListCompetitorProductsResponses, competitorProductsListLinksData, competitorProductsListLinksErrors, competitorProductsListLinksResponses, competitorProductsRemoveLinkEndpointData, competitorProductsRemoveLinkEndpointErrors, competitorProductsRemoveLinkEndpointResponses, competitorProductsUpdateCompetitorProductEndpointData, competitorProductsUpdateCompetitorProductEndpointErrors, competitorProductsUpdateCompetitorProductEndpointResponses, competitorsArchiveCompetitorEndpointData, competitorsArchiveCompetitorEndpointErrors, competitorsArchiveCompetitorEndpointResponses, competitorsCreateCompetitorEndpointData, competitorsCreateCompetitorEndpointErrors, competitorsCreateCompetitorEndpointResponses, competitorsGetCompetitorEndpointData, competitorsGetCompetitorEndpointErrors, competitorsGetCompetitorEndpointResponses, competitorsListCompetitorsData, competitorsListCompetitorsErrors, competitorsListCompetitorsResponses, competitorSnapshotsListCompetitorSnapshotsData, competitorSnapshotsListCompetitorSnapshotsErrors, competitorSnapshotsListCompetitorSnapshotsResponses, competitorsUpdateCompetitorEndpointData, competitorsUpdateCompetitorEndpointErrors, competitorsUpdateCompetitorEndpointResponses, conversationsCreateConversationData, conversationsCreateConversationErrors, conversationsCreateConversationResponses, conversationsDeleteConversationData, conversationsDeleteConversationErrors, conversationsDeleteConversationResponses, conversationsReadConversationData, conversationsReadConversationErrors, conversationsReadConversationMessagesData, conversationsReadConversationMessagesErrors, conversationsReadConversationMessagesResponses, conversationsReadConversationResponses, conversationsReadConversationsData, conversationsReadConversationsErrors, conversationsReadConversationsResponses, conversationsUpdateConversationData, conversationsUpdateConversationErrors, conversationsUpdateConversationResponses, documentsProcessDocumentEndpointData, documentsProcessDocumentEndpointErrors, documentsProcessDocumentEndpointResponses, documentsReadDocumentChunksData, documentsReadDocumentChunksErrors, documentsReadDocumentChunksResponses, documentsReadDocumentData, documentsReadDocumentErrors, documentsReadDocumentResponses, documentsReadDocumentsData, documentsReadDocumentsErrors, documentsReadDocumentsResponses, documentsRemoveDocumentData, documentsRemoveDocumentErrors, documentsRemoveDocumentResponses, documentsUploadDocumentData, documentsUploadDocumentErrors, documentsUploadDocumentResponses, inventoryGetCurrentInventoryEndpointData, inventoryGetCurrentInventoryEndpointErrors, inventoryGetCurrentInventoryEndpointResponses, inventoryListInventoryHistoryEndpointData, inventoryListInventoryHistoryEndpointErrors, inventoryListInventoryHistoryEndpointResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, knowledgeBaseAgentRunKnowledgeBaseAgentData, knowledgeBaseAgentRunKnowledgeBaseAgentErrors, knowledgeBaseAgentRunKnowledgeBaseAgentResponses, knowledgeBaseAgentStreamKnowledgeBaseAgentData, knowledgeBaseAgentStreamKnowledgeBaseAgentErrors, knowledgeBaseAgentStreamKnowledgeBaseAgentResponses, knowledgeBaseAskKnowledgeBaseData, knowledgeBaseAskKnowledgeBaseErrors, knowledgeBaseAskKnowledgeBaseResponses, knowledgeBasesCreateKnowledgeBaseData, knowledgeBasesCreateKnowledgeBaseErrors, knowledgeBasesCreateKnowledgeBaseResponses, knowledgeBasesDeleteKnowledgeBaseData, knowledgeBasesDeleteKnowledgeBaseErrors, knowledgeBasesDeleteKnowledgeBaseResponses, knowledgeBaseSearchKnowledgeBaseData, knowledgeBaseSearchKnowledgeBaseErrors, knowledgeBaseSearchKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBaseData, knowledgeBasesReadKnowledgeBaseErrors, knowledgeBasesReadKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBasesData, knowledgeBasesReadKnowledgeBasesErrors, knowledgeBasesReadKnowledgeBasesResponses, knowledgeBasesUpdateKnowledgeBaseData, knowledgeBasesUpdateKnowledgeBaseErrors, knowledgeBasesUpdateKnowledgeBaseResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginLogoutData, loginLogoutResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, ordersGetOrderEndpointData, ordersGetOrderEndpointErrors, ordersGetOrderEndpointResponses, ordersListOrdersEndpointData, ordersListOrdersEndpointErrors, ordersListOrdersEndpointResponses, productMetricsListDailyMetricsEndpointData, productMetricsListDailyMetricsEndpointErrors, productMetricsListDailyMetricsEndpointResponses, productMetricsSummarizeDailyMetricsEndpointData, productMetricsSummarizeDailyMetricsEndpointErrors, productMetricsSummarizeDailyMetricsEndpointResponses, productsArchiveProductEndpointData, productsArchiveProductEndpointErrors, productsArchiveProductEndpointResponses, productsCreateProductEndpointData, productsCreateProductEndpointErrors, productsCreateProductEndpointResponses, productsGetProductEndpointData, productsGetProductEndpointErrors, productsGetProductEndpointResponses, productsListProductsData, productsListProductsErrors, productsListProductsResponses, productsUpdateProductEndpointData, productsUpdateProductEndpointErrors, productsUpdateProductEndpointResponses, promotionsGetPromotionEndpointData, promotionsGetPromotionEndpointErrors, promotionsGetPromotionEndpointResponses, promotionsListProductPromotionsEndpointData, promotionsListProductPromotionsEndpointErrors, promotionsListProductPromotionsEndpointResponses, promotionsListPromotionsEndpointData, promotionsListPromotionsEndpointErrors, promotionsListPromotionsEndpointResponses, salesPerformanceProductTrendEndpointData, salesPerformanceProductTrendEndpointErrors, salesPerformanceProductTrendEndpointResponses, salesPerformanceRankProductsEndpointData, salesPerformanceRankProductsEndpointErrors, salesPerformanceRankProductsEndpointResponses, salesPerformanceSalesSummaryEndpointData, salesPerformanceSalesSummaryEndpointErrors, salesPerformanceSalesSummaryEndpointResponses, salesStatsAggregateSalesEndpointData, salesStatsAggregateSalesEndpointErrors, salesStatsAggregateSalesEndpointResponses, salesStatsCompareSalesEndpointData, salesStatsCompareSalesEndpointErrors, salesStatsCompareSalesEndpointResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -683,6 +683,647 @@ export class ConversationsService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/conversations/{conversation_id}/messages',
+            ...options
+        });
+    }
+}
+
+export class ProductsService {
+    /**
+     * List Products
+     */
+    public static listProducts<ThrowOnError extends boolean = true>(options?: Options<productsListProductsData, ThrowOnError>) {
+        return (options?.client ?? client).get<productsListProductsResponses, productsListProductsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Product Endpoint
+     */
+    public static createProductEndpoint<ThrowOnError extends boolean = true>(options: Options<productsCreateProductEndpointData, ThrowOnError>) {
+        return (options.client ?? client).post<productsCreateProductEndpointResponses, productsCreateProductEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Archive Product Endpoint
+     */
+    public static archiveProductEndpoint<ThrowOnError extends boolean = true>(options: Options<productsArchiveProductEndpointData, ThrowOnError>) {
+        return (options.client ?? client).delete<productsArchiveProductEndpointResponses, productsArchiveProductEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Product Endpoint
+     */
+    public static getProductEndpoint<ThrowOnError extends boolean = true>(options: Options<productsGetProductEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<productsGetProductEndpointResponses, productsGetProductEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Product Endpoint
+     */
+    public static updateProductEndpoint<ThrowOnError extends boolean = true>(options: Options<productsUpdateProductEndpointData, ThrowOnError>) {
+        return (options.client ?? client).patch<productsUpdateProductEndpointResponses, productsUpdateProductEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class OrdersService {
+    /**
+     * List Orders Endpoint
+     */
+    public static listOrdersEndpoint<ThrowOnError extends boolean = true>(options?: Options<ordersListOrdersEndpointData, ThrowOnError>) {
+        return (options?.client ?? client).get<ordersListOrdersEndpointResponses, ordersListOrdersEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/orders/',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Order Endpoint
+     */
+    public static getOrderEndpoint<ThrowOnError extends boolean = true>(options: Options<ordersGetOrderEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<ordersGetOrderEndpointResponses, ordersGetOrderEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/orders/{order_id}',
+            ...options
+        });
+    }
+}
+
+export class ProductMetricsService {
+    /**
+     * List Daily Metrics Endpoint
+     */
+    public static metricsListDailyMetricsEndpoint<ThrowOnError extends boolean = true>(options: Options<productMetricsListDailyMetricsEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<productMetricsListDailyMetricsEndpointResponses, productMetricsListDailyMetricsEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/daily-metrics',
+            ...options
+        });
+    }
+    
+    /**
+     * Summarize Daily Metrics Endpoint
+     */
+    public static metricsSummarizeDailyMetricsEndpoint<ThrowOnError extends boolean = true>(options: Options<productMetricsSummarizeDailyMetricsEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<productMetricsSummarizeDailyMetricsEndpointResponses, productMetricsSummarizeDailyMetricsEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/daily-metrics/summary',
+            ...options
+        });
+    }
+}
+
+export class InventoryService {
+    /**
+     * Get Current Inventory Endpoint
+     */
+    public static getCurrentInventoryEndpoint<ThrowOnError extends boolean = true>(options: Options<inventoryGetCurrentInventoryEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<inventoryGetCurrentInventoryEndpointResponses, inventoryGetCurrentInventoryEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/inventory',
+            ...options
+        });
+    }
+    
+    /**
+     * List Inventory History Endpoint
+     */
+    public static listInventoryHistoryEndpoint<ThrowOnError extends boolean = true>(options: Options<inventoryListInventoryHistoryEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<inventoryListInventoryHistoryEndpointResponses, inventoryListInventoryHistoryEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/inventory/history',
+            ...options
+        });
+    }
+}
+
+export class PromotionsService {
+    /**
+     * List Promotions Endpoint
+     */
+    public static listPromotionsEndpoint<ThrowOnError extends boolean = true>(options?: Options<promotionsListPromotionsEndpointData, ThrowOnError>) {
+        return (options?.client ?? client).get<promotionsListPromotionsEndpointResponses, promotionsListPromotionsEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/promotions',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Promotion Endpoint
+     */
+    public static getPromotionEndpoint<ThrowOnError extends boolean = true>(options: Options<promotionsGetPromotionEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<promotionsGetPromotionEndpointResponses, promotionsGetPromotionEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/promotions/{promotion_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * List Product Promotions Endpoint
+     */
+    public static listProductPromotionsEndpoint<ThrowOnError extends boolean = true>(options: Options<promotionsListProductPromotionsEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<promotionsListProductPromotionsEndpointResponses, promotionsListProductPromotionsEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/promotions',
+            ...options
+        });
+    }
+}
+
+export class SalesStatsService {
+    /**
+     * Aggregate Sales Endpoint
+     *
+     * 按商品 + 时间段统计销量、销售额、订单数。
+     *
+     * 返回指标口径说明、实际覆盖天数与缺失提示。
+     */
+    public static statsAggregateSalesEndpoint<ThrowOnError extends boolean = true>(options: Options<salesStatsAggregateSalesEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<salesStatsAggregateSalesEndpointResponses, salesStatsAggregateSalesEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sales/stats/products/{product_id}/aggregate',
+            ...options
+        });
+    }
+    
+    /**
+     * Compare Sales Endpoint
+     *
+     * 两个时间段对比及变化率。
+     *
+     * base 为 0 时变化率返回 not_computable；区间重叠默认返回 422。
+     */
+    public static statsCompareSalesEndpoint<ThrowOnError extends boolean = true>(options: Options<salesStatsCompareSalesEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<salesStatsCompareSalesEndpointResponses, salesStatsCompareSalesEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sales/stats/products/{product_id}/compare',
+            ...options
+        });
+    }
+}
+
+export class SalesPerformanceService {
+    /**
+     * Product Trend Endpoint
+     *
+     * 单商品按业务日展开销售趋势（无销售的日期不补 0 点）。
+     */
+    public static performanceProductTrendEndpoint<ThrowOnError extends boolean = true>(options: Options<salesPerformanceProductTrendEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<salesPerformanceProductTrendEndpointResponses, salesPerformanceProductTrendEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sales/performance/products/{product_id}/trend',
+            ...options
+        });
+    }
+    
+    /**
+     * Rank Products Endpoint
+     *
+     * 多商品排名（Top/Bottom）。数据不足时返回空列表，不编造排名。
+     */
+    public static performanceRankProductsEndpoint<ThrowOnError extends boolean = true>(options: Options<salesPerformanceRankProductsEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<salesPerformanceRankProductsEndpointResponses, salesPerformanceRankProductsEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sales/performance/products/top',
+            ...options
+        });
+    }
+    
+    /**
+     * Sales Summary Endpoint
+     *
+     * 全部商品销售汇总摘要：总销售额、总销量、总订单数、商品数、覆盖天数。
+     */
+    public static performanceSalesSummaryEndpoint<ThrowOnError extends boolean = true>(options: Options<salesPerformanceSalesSummaryEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<salesPerformanceSalesSummaryEndpointResponses, salesPerformanceSalesSummaryEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/sales/performance/summary',
+            ...options
+        });
+    }
+}
+
+export class CompetitorsService {
+    /**
+     * List Competitors
+     */
+    public static listCompetitors<ThrowOnError extends boolean = true>(options?: Options<competitorsListCompetitorsData, ThrowOnError>) {
+        return (options?.client ?? client).get<competitorsListCompetitorsResponses, competitorsListCompetitorsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitors/',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Competitor Endpoint
+     */
+    public static createCompetitorEndpoint<ThrowOnError extends boolean = true>(options: Options<competitorsCreateCompetitorEndpointData, ThrowOnError>) {
+        return (options.client ?? client).post<competitorsCreateCompetitorEndpointResponses, competitorsCreateCompetitorEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitors/',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Archive Competitor Endpoint
+     */
+    public static archiveCompetitorEndpoint<ThrowOnError extends boolean = true>(options: Options<competitorsArchiveCompetitorEndpointData, ThrowOnError>) {
+        return (options.client ?? client).delete<competitorsArchiveCompetitorEndpointResponses, competitorsArchiveCompetitorEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitors/{competitor_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Competitor Endpoint
+     */
+    public static getCompetitorEndpoint<ThrowOnError extends boolean = true>(options: Options<competitorsGetCompetitorEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<competitorsGetCompetitorEndpointResponses, competitorsGetCompetitorEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitors/{competitor_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Competitor Endpoint
+     */
+    public static updateCompetitorEndpoint<ThrowOnError extends boolean = true>(options: Options<competitorsUpdateCompetitorEndpointData, ThrowOnError>) {
+        return (options.client ?? client).patch<competitorsUpdateCompetitorEndpointResponses, competitorsUpdateCompetitorEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitors/{competitor_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class CompetitorProductsService {
+    /**
+     * List Competitor Products
+     */
+    public static productsListCompetitorProducts<ThrowOnError extends boolean = true>(options?: Options<competitorProductsListCompetitorProductsData, ThrowOnError>) {
+        return (options?.client ?? client).get<competitorProductsListCompetitorProductsResponses, competitorProductsListCompetitorProductsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-products/',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Competitor Product Endpoint
+     */
+    public static productsCreateCompetitorProductEndpoint<ThrowOnError extends boolean = true>(options: Options<competitorProductsCreateCompetitorProductEndpointData, ThrowOnError>) {
+        return (options.client ?? client).post<competitorProductsCreateCompetitorProductEndpointResponses, competitorProductsCreateCompetitorProductEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-products/',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Archive Competitor Product Endpoint
+     */
+    public static productsArchiveCompetitorProductEndpoint<ThrowOnError extends boolean = true>(options: Options<competitorProductsArchiveCompetitorProductEndpointData, ThrowOnError>) {
+        return (options.client ?? client).delete<competitorProductsArchiveCompetitorProductEndpointResponses, competitorProductsArchiveCompetitorProductEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-products/{competitor_product_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Competitor Product Endpoint
+     */
+    public static productsGetCompetitorProductEndpoint<ThrowOnError extends boolean = true>(options: Options<competitorProductsGetCompetitorProductEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<competitorProductsGetCompetitorProductEndpointResponses, competitorProductsGetCompetitorProductEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-products/{competitor_product_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Competitor Product Endpoint
+     */
+    public static productsUpdateCompetitorProductEndpoint<ThrowOnError extends boolean = true>(options: Options<competitorProductsUpdateCompetitorProductEndpointData, ThrowOnError>) {
+        return (options.client ?? client).patch<competitorProductsUpdateCompetitorProductEndpointResponses, competitorProductsUpdateCompetitorProductEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-products/{competitor_product_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List Links
+     */
+    public static productsListLinks<ThrowOnError extends boolean = true>(options: Options<competitorProductsListLinksData, ThrowOnError>) {
+        return (options.client ?? client).get<competitorProductsListLinksResponses, competitorProductsListLinksErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-products/{competitor_product_id}/links',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Link Endpoint
+     */
+    public static productsCreateLinkEndpoint<ThrowOnError extends boolean = true>(options: Options<competitorProductsCreateLinkEndpointData, ThrowOnError>) {
+        return (options.client ?? client).post<competitorProductsCreateLinkEndpointResponses, competitorProductsCreateLinkEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-products/{competitor_product_id}/links',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Remove Link Endpoint
+     */
+    public static productsRemoveLinkEndpoint<ThrowOnError extends boolean = true>(options: Options<competitorProductsRemoveLinkEndpointData, ThrowOnError>) {
+        return (options.client ?? client).delete<competitorProductsRemoveLinkEndpointResponses, competitorProductsRemoveLinkEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-products/{competitor_product_id}/links/{link_id}',
+            ...options
+        });
+    }
+}
+
+export class CompetitorSnapshotsService {
+    /**
+     * List Competitor Snapshots
+     */
+    public static snapshotsListCompetitorSnapshots<ThrowOnError extends boolean = true>(options: Options<competitorSnapshotsListCompetitorSnapshotsData, ThrowOnError>) {
+        return (options.client ?? client).get<competitorSnapshotsListCompetitorSnapshotsResponses, competitorSnapshotsListCompetitorSnapshotsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-products/{competitor_product_id}/snapshots',
+            ...options
+        });
+    }
+}
+
+export class CompetitorImportsService {
+    /**
+     * Download Template
+     */
+    public static importsDownloadTemplate<ThrowOnError extends boolean = true>(options?: Options<competitorImportsDownloadTemplateData, ThrowOnError>) {
+        return (options?.client ?? client).get<competitorImportsDownloadTemplateResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-imports/template',
+            ...options
+        });
+    }
+    
+    /**
+     * Preview Import
+     */
+    public static importsPreviewImport<ThrowOnError extends boolean = true>(options: Options<competitorImportsPreviewImportData, ThrowOnError>) {
+        return (options.client ?? client).post<competitorImportsPreviewImportResponses, competitorImportsPreviewImportErrors, ThrowOnError>({
+            ...formDataBodySerializer,
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-imports/preview',
+            ...options,
+            headers: {
+                'Content-Type': null,
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Read Import Batches
+     */
+    public static importsReadImportBatches<ThrowOnError extends boolean = true>(options?: Options<competitorImportsReadImportBatchesData, ThrowOnError>) {
+        return (options?.client ?? client).get<competitorImportsReadImportBatchesResponses, competitorImportsReadImportBatchesErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-imports',
+            ...options
+        });
+    }
+    
+    /**
+     * Import Csv
+     */
+    public static importsImportCsv<ThrowOnError extends boolean = true>(options: Options<competitorImportsImportCsvData, ThrowOnError>) {
+        return (options.client ?? client).post<competitorImportsImportCsvResponses, competitorImportsImportCsvErrors, ThrowOnError>({
+            ...formDataBodySerializer,
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-imports',
+            ...options,
+            headers: {
+                'Content-Type': null,
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class CompetitorAnalysisService {
+    /**
+     * Get Price Change
+     */
+    public static analysisGetPriceChange<ThrowOnError extends boolean = true>(options: Options<competitorAnalysisGetPriceChangeData, ThrowOnError>) {
+        return (options.client ?? client).get<competitorAnalysisGetPriceChangeResponses, competitorAnalysisGetPriceChangeErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/competitor-products/{competitor_product_id}/price-change',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Price Gap
+     */
+    public static analysisGetPriceGap<ThrowOnError extends boolean = true>(options: Options<competitorAnalysisGetPriceGapData, ThrowOnError>) {
+        return (options.client ?? client).get<competitorAnalysisGetPriceGapResponses, competitorAnalysisGetPriceGapErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/price-gap',
+            ...options
+        });
+    }
+}
+
+export class AnalysisAgentService {
+    /**
+     * Run Analysis Agent
+     */
+    public static agentRunAnalysisAgent<ThrowOnError extends boolean = true>(options: Options<analysisAgentRunAnalysisAgentData, ThrowOnError>) {
+        return (options.client ?? client).post<analysisAgentRunAnalysisAgentResponses, analysisAgentRunAnalysisAgentErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agent/analysis',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Stream Analysis Agent
+     */
+    public static agentStreamAnalysisAgent<ThrowOnError extends boolean = true>(options: Options<analysisAgentStreamAnalysisAgentData, ThrowOnError>) {
+        return (options.client ?? client).post<analysisAgentStreamAnalysisAgentResponses, analysisAgentStreamAnalysisAgentErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agent/analysis/stream',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List Analysis Conversations
+     *
+     * 列出当前用户的分析会话，按更新时间倒序，最多 100 条。
+     */
+    public static agentListAnalysisConversations<ThrowOnError extends boolean = true>(options?: Options<analysisAgentListAnalysisConversationsData, ThrowOnError>) {
+        return (options?.client ?? client).get<analysisAgentListAnalysisConversationsResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agent/analysis/conversations',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Analysis Conversation
+     *
+     * 创建一个分析会话；归属只来自认证上下文。
+     */
+    public static agentCreateAnalysisConversation<ThrowOnError extends boolean = true>(options: Options<analysisAgentCreateAnalysisConversationData, ThrowOnError>) {
+        return (options.client ?? client).post<analysisAgentCreateAnalysisConversationResponses, analysisAgentCreateAnalysisConversationErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agent/analysis/conversations',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete Analysis Conversation
+     *
+     * 删除分析会话；归属校验，不属于当前用户时 404。
+     */
+    public static agentDeleteAnalysisConversation<ThrowOnError extends boolean = true>(options: Options<analysisAgentDeleteAnalysisConversationData, ThrowOnError>) {
+        return (options.client ?? client).delete<analysisAgentDeleteAnalysisConversationResponses, analysisAgentDeleteAnalysisConversationErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agent/analysis/conversations/{conversation_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Analysis Conversation Messages
+     *
+     * 读取分析会话的完整历史消息（来自 Checkpointer）。
+     *
+     * 会话归属校验后，按与 Agent 相同的 thread_id 读取最新 checkpoint；
+     * 没有历史时返回空列表。最终 AI 回复若为结构化报告会附带 report 字段，
+     * 供前端重连或切换会话时还原报告卡片。
+     */
+    public static agentReadAnalysisConversationMessages<ThrowOnError extends boolean = true>(options: Options<analysisAgentReadAnalysisConversationMessagesData, ThrowOnError>) {
+        return (options.client ?? client).get<analysisAgentReadAnalysisConversationMessagesResponses, analysisAgentReadAnalysisConversationMessagesErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/agent/analysis/conversations/{conversation_id}/messages',
             ...options
         });
     }

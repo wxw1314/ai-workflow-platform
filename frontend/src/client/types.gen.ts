@@ -5,6 +5,202 @@ export type ClientOptions = {
 };
 
 /**
+ * AggregateSales
+ *
+ * 单期销售聚合结果（按商品维度）。
+ */
+export type AggregateSales = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Date From
+     */
+    date_from: string;
+    /**
+     * Date To
+     */
+    date_to: string;
+    /**
+     * Days In Range
+     *
+     * 闭区间天数
+     */
+    days_in_range: number;
+    /**
+     * Days With Orders
+     *
+     * 有计入销售订单的天数
+     */
+    days_with_orders: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Total Revenue
+     *
+     * 销售额（净额）
+     */
+    total_revenue: string;
+    /**
+     * Total Units Sold
+     *
+     * 销量（净数量）
+     */
+    total_units_sold: number;
+    /**
+     * Order Count
+     *
+     * 计入销售的订单数
+     */
+    order_count: number;
+    /**
+     * Is Demo
+     *
+     * 是否为演示/模拟商品数据
+     */
+    is_demo?: boolean;
+    /**
+     * Missing Note
+     *
+     * 数据缺失说明
+     */
+    missing_note?: string | null;
+    /**
+     * Metric Definition
+     *
+     * 指标口径说明
+     */
+    metric_definition?: string;
+};
+
+/**
+ * AmountTotal
+ */
+export type AmountTotal = {
+    /**
+     * Total
+     */
+    total: string | null;
+    /**
+     * Known Days
+     */
+    known_days: number;
+};
+
+/**
+ * AnalysisAgentAskResponse
+ *
+ * 经营分析 Agent 非流式响应：结论、证据引用与工具调用摘要。
+ */
+export type AnalysisAgentAskResponse = {
+    /**
+     * Answer
+     */
+    answer: string;
+    /**
+     * Tool Calls
+     */
+    tool_calls?: Array<{
+        [key: string]: unknown;
+    }>;
+};
+
+/**
+ * AnalysisAgentRequest
+ *
+ * 经营分析 Agent 请求：问题与所属分析会话。
+ */
+export type AnalysisAgentRequest = {
+    /**
+     * Query
+     */
+    query: string;
+    /**
+     * Session Id
+     */
+    session_id: string;
+};
+
+/**
+ * AnalysisConversationBase
+ *
+ * 经营分析会话基础字段；会话不绑定知识库，仅归属用户。
+ */
+export type AnalysisConversationBase = {
+    /**
+     * Title
+     */
+    title?: string;
+};
+
+/**
+ * AnalysisConversationPublic
+ */
+export type AnalysisConversationPublic = {
+    /**
+     * Title
+     */
+    title?: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * AnalysisConversationsPublic
+ */
+export type AnalysisConversationsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AnalysisConversationPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * Body_competitor-imports-import_csv
+ */
+export type Body_competitor_imports_import_csv = {
+    /**
+     * Competitor Id
+     */
+    competitor_id: string;
+    /**
+     * File
+     */
+    file: Blob | File;
+};
+
+/**
+ * Body_competitor-imports-preview_import
+ */
+export type Body_competitor_imports_preview_import = {
+    /**
+     * Competitor Id
+     */
+    competitor_id: string;
+    /**
+     * File
+     */
+    file: Blob | File;
+};
+
+/**
  * Body_documents-upload_document
  */
 export type Body_documents_upload_document = {
@@ -12,6 +208,14 @@ export type Body_documents_upload_document = {
      * File
      */
     file: Blob | File;
+    /**
+     * Version
+     */
+    version?: string | null;
+    /**
+     * Effective Until
+     */
+    effective_until?: string | null;
 };
 
 /**
@@ -42,6 +246,457 @@ export type Body_login_login_access_token = {
      * Client Secret
      */
     client_secret?: string | null;
+};
+
+/**
+ * ChangeRate
+ *
+ * 变化率：(current - base) / base；base 为 0 或缺失时不可计算。
+ */
+export type ChangeRate = {
+    /**
+     * Status
+     */
+    status: 'computed' | 'not_computable';
+    /**
+     * Value
+     *
+     * 变化率，如 0.15 表示增长 15%
+     */
+    value?: string | null;
+};
+
+/**
+ * CompareSales
+ *
+ * 双期销售对比结果。
+ */
+export type CompareSales = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    base_period: AggregateSales;
+    current_period: AggregateSales;
+    revenue_change: ChangeRate;
+    units_change: ChangeRate;
+    orders_change: ChangeRate;
+    /**
+     * Comparison Note
+     *
+     * 对比说明（如重叠警告）
+     */
+    comparison_note?: string | null;
+};
+
+/**
+ * CompetitorCreate
+ */
+export type CompetitorCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    platform: Platform;
+    /**
+     * Note
+     */
+    note?: string | null;
+};
+
+/**
+ * CompetitorImportBatchPublic
+ */
+export type CompetitorImportBatchPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Competitor Id
+     */
+    competitor_id: string;
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * File Sha256
+     */
+    file_sha256: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Total Rows
+     */
+    total_rows: number;
+    /**
+     * Inserted
+     */
+    inserted: number;
+    /**
+     * Skipped
+     */
+    skipped: number;
+    /**
+     * Rejected
+     */
+    rejected: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * CompetitorImportBatchesPublic
+ */
+export type CompetitorImportBatchesPublic = {
+    /**
+     * Data
+     */
+    data: Array<CompetitorImportBatchPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * CompetitorImportReport
+ */
+export type CompetitorImportReport = {
+    /**
+     * Dry Run
+     */
+    dry_run: boolean;
+    /**
+     * Batch Id
+     */
+    batch_id?: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Total Rows
+     */
+    total_rows?: number;
+    /**
+     * Valid Rows
+     */
+    valid_rows?: number;
+    /**
+     * Rejected Rows
+     */
+    rejected_rows?: number;
+    /**
+     * Inserted
+     */
+    inserted?: number;
+    /**
+     * Skipped
+     */
+    skipped?: number;
+    /**
+     * Rows
+     */
+    rows?: Array<ImportRowResult>;
+};
+
+/**
+ * CompetitorLinkCreate
+ */
+export type CompetitorLinkCreate = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+};
+
+/**
+ * CompetitorLinkPublic
+ */
+export type CompetitorLinkPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Competitor Product Id
+     */
+    competitor_product_id: string;
+    /**
+     * Product Id
+     */
+    product_id: string;
+    status: LinkStatus;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * CompetitorLinksPublic
+ */
+export type CompetitorLinksPublic = {
+    /**
+     * Data
+     */
+    data: Array<CompetitorLinkPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * CompetitorProductCreate
+ */
+export type CompetitorProductCreate = {
+    /**
+     * Competitor Id
+     */
+    competitor_id: string;
+    /**
+     * External Id
+     */
+    external_id: string;
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Product Url
+     */
+    product_url?: string | null;
+};
+
+/**
+ * CompetitorProductPublic
+ */
+export type CompetitorProductPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Competitor Id
+     */
+    competitor_id: string;
+    /**
+     * External Id
+     */
+    external_id: string;
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Product Url
+     */
+    product_url: string | null;
+    status: CompetitorStatus;
+    /**
+     * Is Demo
+     */
+    is_demo?: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * CompetitorProductUpdate
+ */
+export type CompetitorProductUpdate = {
+    /**
+     * Display Name
+     */
+    display_name?: string | null;
+    /**
+     * Product Url
+     */
+    product_url?: string | null;
+    status?: CompetitorStatus | null;
+};
+
+/**
+ * CompetitorProductsPublic
+ */
+export type CompetitorProductsPublic = {
+    /**
+     * Data
+     */
+    data: Array<CompetitorProductPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * CompetitorPublic
+ */
+export type CompetitorPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    platform: Platform;
+    /**
+     * Note
+     */
+    note: string | null;
+    status: CompetitorStatus;
+    /**
+     * Is Demo
+     */
+    is_demo?: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * CompetitorSnapshotPublic
+ */
+export type CompetitorSnapshotPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Competitor Product Id
+     */
+    competitor_product_id: string;
+    /**
+     * Price
+     */
+    price: string | null;
+    /**
+     * List Price
+     */
+    list_price: string | null;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Rating
+     */
+    rating: string | null;
+    /**
+     * Review Count
+     */
+    review_count: number | null;
+    status: SnapshotStatus;
+    /**
+     * Observed At
+     */
+    observed_at: string;
+    /**
+     * Source Updated At
+     */
+    source_updated_at: string | null;
+    /**
+     * Collected At
+     */
+    collected_at: string;
+    source_type: SourceType;
+    /**
+     * Source Ref
+     */
+    source_ref: string | null;
+    /**
+     * Is Demo
+     */
+    is_demo: boolean;
+    /**
+     * Conflict
+     */
+    conflict?: boolean;
+};
+
+/**
+ * CompetitorSnapshotsPublic
+ */
+export type CompetitorSnapshotsPublic = {
+    /**
+     * Data
+     */
+    data: Array<CompetitorSnapshotPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * CompetitorStatus
+ */
+export type CompetitorStatus = 'active' | 'inactive' | 'archived';
+
+/**
+ * CompetitorUpdate
+ */
+export type CompetitorUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    status?: CompetitorStatus | null;
+};
+
+/**
+ * CompetitorsPublic
+ */
+export type CompetitorsPublic = {
+    /**
+     * Data
+     */
+    data: Array<CompetitorPublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -102,6 +757,139 @@ export type ConversationsPublic = {
      * Data
      */
     data: Array<ConversationPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * CurrencySummary
+ */
+export type CurrencySummary = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Days With Data
+     */
+    days_with_data: number;
+    visits: IntTotal;
+    orders: IntTotal;
+    units_sold: IntTotal;
+    revenue: AmountTotal;
+    refund_amount: AmountTotal;
+    /**
+     * Negative Refund Days
+     */
+    negative_refund_days: number;
+};
+
+/**
+ * CurrentInventoryPublic
+ */
+export type CurrentInventoryPublic = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Quantity On Hand
+     */
+    quantity_on_hand?: number | null;
+    /**
+     * Observed At
+     */
+    observed_at?: string | null;
+    /**
+     * Collection Delay Seconds
+     */
+    collection_delay_seconds?: number | null;
+    /**
+     * Delay Status
+     */
+    delay_status?: string | null;
+    /**
+     * Last Known Quantity
+     */
+    last_known_quantity?: number | null;
+    /**
+     * Last Known Observed At
+     */
+    last_known_observed_at?: string | null;
+};
+
+/**
+ * DailyMetricPublic
+ */
+export type DailyMetricPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Metric Date
+     */
+    metric_date: string;
+    /**
+     * Visits
+     */
+    visits: number | null;
+    /**
+     * Orders
+     */
+    orders: number | null;
+    /**
+     * Units Sold
+     */
+    units_sold: number | null;
+    /**
+     * Revenue
+     */
+    revenue: string | null;
+    /**
+     * Refund Amount
+     */
+    refund_amount: string | null;
+    /**
+     * Conversion Rate
+     */
+    conversion_rate: string | null;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Coverage Note
+     */
+    coverage_note: string | null;
+    /**
+     * Is Demo
+     */
+    is_demo: boolean;
+};
+
+/**
+ * DailyMetricsPublic
+ */
+export type DailyMetricsPublic = {
+    /**
+     * Data
+     */
+    data: Array<DailyMetricPublic>;
     /**
      * Count
      */
@@ -177,6 +965,14 @@ export type DocumentPublic = {
      */
     knowledge_base_id: string;
     /**
+     * Version
+     */
+    version?: string | null;
+    /**
+     * Effective Until
+     */
+    effective_until?: string | null;
+    /**
      * Created At
      */
     created_at?: string | null;
@@ -204,6 +1000,109 @@ export type HTTPValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * ImportRowResult
+ */
+export type ImportRowResult = {
+    /**
+     * Row Number
+     */
+    row_number: number;
+    /**
+     * External Id
+     */
+    external_id?: string | null;
+    /**
+     * Outcome
+     */
+    outcome: string;
+    /**
+     * Differs
+     */
+    differs?: boolean;
+    /**
+     * Errors
+     */
+    errors?: Array<string>;
+};
+
+/**
+ * IntTotal
+ *
+ * total 为 None 表示区间内该指标全部缺失；known_days 为有值的天数。
+ */
+export type IntTotal = {
+    /**
+     * Total
+     */
+    total: number | null;
+    /**
+     * Known Days
+     */
+    known_days: number;
+};
+
+/**
+ * InventorySnapshotPublic
+ */
+export type InventorySnapshotPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Quantity On Hand
+     */
+    quantity_on_hand: number | null;
+    /**
+     * Observed At
+     */
+    observed_at: string;
+    /**
+     * Collected At
+     */
+    collected_at: string | null;
+    /**
+     * Warehouse
+     */
+    warehouse: string | null;
+    source_type: SourceType;
+    /**
+     * Source Ref
+     */
+    source_ref: string | null;
+    /**
+     * Is Demo
+     */
+    is_demo: boolean;
+    /**
+     * Collection Delay Seconds
+     */
+    collection_delay_seconds?: number | null;
+    /**
+     * Delay Status
+     */
+    delay_status?: string;
+};
+
+/**
+ * InventorySnapshotsPublic
+ */
+export type InventorySnapshotsPublic = {
+    /**
+     * Data
+     */
+    data: Array<InventorySnapshotPublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -303,6 +1202,16 @@ export type KnowledgeBaseAskResponse = {
 };
 
 /**
+ * KnowledgeBaseCategory
+ *
+ * 知识库分类（EC-034）。
+ *
+ * 只允许规划的四类经营资料和兜底分类，避免出现无法预期归类的知识库；
+ * 分类由 API 配置，Agent 检索时可按分类缩小范围。
+ */
+export type KnowledgeBaseCategory = 'product_info' | 'pricing_strategy' | 'business_rules' | 'historical_reports' | 'other';
+
+/**
  * KnowledgeBaseCreate
  */
 export type KnowledgeBaseCreate = {
@@ -314,6 +1223,7 @@ export type KnowledgeBaseCreate = {
      * Description
      */
     description?: string | null;
+    category?: KnowledgeBaseCategory;
 };
 
 /**
@@ -336,6 +1246,7 @@ export type KnowledgeBasePublic = {
      * Owner Id
      */
     owner_id: string;
+    category?: KnowledgeBaseCategory;
     /**
      * Created At
      */
@@ -382,6 +1293,7 @@ export type KnowledgeBaseUpdate = {
      * Description
      */
     description?: string | null;
+    category?: KnowledgeBaseCategory | null;
 };
 
 /**
@@ -399,6 +1311,11 @@ export type KnowledgeBasesPublic = {
 };
 
 /**
+ * LinkStatus
+ */
+export type LinkStatus = 'active' | 'inactive';
+
+/**
  * Message
  */
 export type Message = {
@@ -406,6 +1323,32 @@ export type Message = {
      * Message
      */
     message: string;
+};
+
+/**
+ * MetricsSummaryPublic
+ */
+export type MetricsSummaryPublic = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Date From
+     */
+    date_from: string;
+    /**
+     * Date To
+     */
+    date_to: string;
+    /**
+     * Days In Range
+     */
+    days_in_range: number;
+    /**
+     * Groups
+     */
+    groups: Array<CurrencySummary>;
 };
 
 /**
@@ -420,6 +1363,807 @@ export type NewPassword = {
      * New Password
      */
     new_password: string;
+};
+
+/**
+ * OrderDetailPublic
+ */
+export type OrderDetailPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Order No
+     */
+    order_no: string;
+    platform: Platform;
+    status: OrderStatus;
+    /**
+     * Ordered At
+     */
+    ordered_at: string;
+    /**
+     * Paid At
+     */
+    paid_at: string | null;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Total Amount
+     */
+    total_amount: string;
+    /**
+     * Discount Amount
+     */
+    discount_amount: string | null;
+    /**
+     * Refund Amount
+     */
+    refund_amount: string | null;
+    /**
+     * Is Demo
+     */
+    is_demo: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Items
+     */
+    items: Array<OrderItemPublic>;
+};
+
+/**
+ * OrderItemPublic
+ */
+export type OrderItemPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Unit Price
+     */
+    unit_price: string;
+    /**
+     * Line Amount
+     */
+    line_amount: string;
+    /**
+     * Discount Amount
+     */
+    discount_amount: string | null;
+    /**
+     * Refund Quantity
+     */
+    refund_quantity: number | null;
+    /**
+     * Currency
+     */
+    currency: string;
+};
+
+/**
+ * OrderPublic
+ */
+export type OrderPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Order No
+     */
+    order_no: string;
+    platform: Platform;
+    status: OrderStatus;
+    /**
+     * Ordered At
+     */
+    ordered_at: string;
+    /**
+     * Paid At
+     */
+    paid_at: string | null;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Total Amount
+     */
+    total_amount: string;
+    /**
+     * Discount Amount
+     */
+    discount_amount: string | null;
+    /**
+     * Refund Amount
+     */
+    refund_amount: string | null;
+    /**
+     * Is Demo
+     */
+    is_demo: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * OrderStatus
+ */
+export type OrderStatus = 'pending_payment' | 'paid' | 'shipped' | 'completed' | 'cancelled' | 'closed' | 'refunded';
+
+/**
+ * OrdersPublic
+ */
+export type OrdersPublic = {
+    /**
+     * Data
+     */
+    data: Array<OrderPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * Platform
+ */
+export type Platform = 'taobao' | 'tmall' | 'jd' | 'pdd' | 'douyin' | 'xiaohongshu' | 'shopify' | 'other';
+
+/**
+ * PriceChange
+ */
+export type PriceChange = {
+    /**
+     * Competitor Product Id
+     */
+    competitor_product_id: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    base?: SnapshotPoint | null;
+    current?: SnapshotPoint | null;
+    /**
+     * Absolute Change
+     */
+    absolute_change?: string | null;
+    /**
+     * Pct Change
+     */
+    pct_change?: string | null;
+    /**
+     * Interval Seconds
+     */
+    interval_seconds?: number | null;
+    /**
+     * Is Stale
+     */
+    is_stale: boolean;
+    /**
+     * Freshness Threshold Seconds
+     */
+    freshness_threshold_seconds: number;
+    /**
+     * Limitations
+     */
+    limitations: Array<string>;
+};
+
+/**
+ * PriceGapItem
+ */
+export type PriceGapItem = {
+    /**
+     * Link Id
+     */
+    link_id: string;
+    /**
+     * Competitor Product Id
+     */
+    competitor_product_id: string;
+    /**
+     * Competitor Id
+     */
+    competitor_id: string;
+    /**
+     * Competitor Name
+     */
+    competitor_name: string;
+    /**
+     * Competitor Product Name
+     */
+    competitor_product_name: string;
+    latest?: SnapshotPoint | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Gap Amount
+     */
+    gap_amount?: string | null;
+    /**
+     * Gap Pct
+     */
+    gap_pct?: string | null;
+    /**
+     * Limitations
+     */
+    limitations: Array<string>;
+};
+
+/**
+ * ProductCreate
+ */
+export type ProductCreate = {
+    /**
+     * Sku
+     */
+    sku: string;
+    platform: Platform;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Category
+     */
+    category?: string | null;
+    /**
+     * List Price
+     */
+    list_price?: number | string | null;
+    /**
+     * Currency
+     */
+    currency?: string;
+    /**
+     * Sku Code Note
+     */
+    sku_code_note?: string | null;
+};
+
+/**
+ * ProductPriceGap
+ */
+export type ProductPriceGap = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Sku
+     */
+    sku: string;
+    /**
+     * Own Price
+     */
+    own_price: string | null;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Own Price As Of
+     */
+    own_price_as_of: string;
+    /**
+     * Freshness Threshold Seconds
+     */
+    freshness_threshold_seconds: number;
+    /**
+     * Items
+     */
+    items: Array<PriceGapItem>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Limitations
+     */
+    limitations: Array<string>;
+};
+
+/**
+ * ProductPromotionPublic
+ */
+export type ProductPromotionPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    status: PromotionStatus;
+    discount_type: PromotionDiscountType;
+    /**
+     * Discount Value
+     */
+    discount_value: string;
+    /**
+     * Starts At
+     */
+    starts_at: string;
+    /**
+     * Ends At
+     */
+    ends_at: string | null;
+    /**
+     * Description
+     */
+    description: string | null;
+    source_type: SourceType;
+    /**
+     * Is Demo
+     */
+    is_demo: boolean;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Time State
+     */
+    time_state?: string;
+    /**
+     * Currency
+     */
+    currency?: string;
+    /**
+     * Product Count
+     */
+    product_count?: number;
+    /**
+     * Data Warnings
+     */
+    data_warnings?: Array<string>;
+    /**
+     * Overlaps With
+     */
+    overlaps_with?: Array<string>;
+};
+
+/**
+ * ProductPromotionsPublic
+ */
+export type ProductPromotionsPublic = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Window Start
+     */
+    window_start: string;
+    /**
+     * Window End
+     */
+    window_end: string;
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Data
+     */
+    data: Array<ProductPromotionPublic>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Has Overlap
+     */
+    has_overlap?: boolean;
+    /**
+     * Truncated
+     */
+    truncated?: boolean;
+    /**
+     * Note
+     */
+    note?: string;
+};
+
+/**
+ * ProductPublic
+ */
+export type ProductPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Sku
+     */
+    sku: string;
+    platform: Platform;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Category
+     */
+    category: string | null;
+    status: ProductStatus;
+    /**
+     * List Price
+     */
+    list_price: string | null;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Sku Code Note
+     */
+    sku_code_note: string | null;
+    /**
+     * Is Demo
+     */
+    is_demo?: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * ProductRankItem
+ *
+ * 单个商品的排名条目。
+ */
+export type ProductRankItem = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Sku
+     */
+    sku: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Platform
+     */
+    platform: string;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Total Revenue
+     */
+    total_revenue: string;
+    /**
+     * Total Units Sold
+     */
+    total_units_sold: number;
+    /**
+     * Order Count
+     */
+    order_count: number;
+};
+
+/**
+ * ProductRankResult
+ *
+ * 多商品排名结果。
+ */
+export type ProductRankResult = {
+    /**
+     * Date From
+     */
+    date_from: string;
+    /**
+     * Date To
+     */
+    date_to: string;
+    /**
+     * Sort By
+     */
+    sort_by: 'revenue' | 'units' | 'orders';
+    /**
+     * Sort Order
+     */
+    sort_order: 'desc' | 'asc';
+    /**
+     * Items
+     */
+    items: Array<ProductRankItem>;
+};
+
+/**
+ * ProductStatus
+ */
+export type ProductStatus = 'active' | 'inactive' | 'archived';
+
+/**
+ * ProductTrend
+ *
+ * 单商品按业务日展开的销售趋势；无销售的日期不补 0 点。
+ */
+export type ProductTrend = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Date From
+     */
+    date_from: string;
+    /**
+     * Date To
+     */
+    date_to: string;
+    /**
+     * Days In Range
+     *
+     * 闭区间天数
+     */
+    days_in_range: number;
+    /**
+     * Days With Orders
+     *
+     * 有销售记录的业务日数
+     */
+    days_with_orders: number;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Points
+     *
+     * 按业务日升序排列的趋势点
+     */
+    points: Array<TrendPoint>;
+    /**
+     * Metric Definition
+     *
+     * 指标口径说明
+     */
+    metric_definition?: string;
+};
+
+/**
+ * ProductUpdate
+ */
+export type ProductUpdate = {
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Category
+     */
+    category?: string | null;
+    status?: ProductStatus | null;
+    /**
+     * List Price
+     */
+    list_price?: number | string | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Sku Code Note
+     */
+    sku_code_note?: string | null;
+};
+
+/**
+ * ProductsPublic
+ */
+export type ProductsPublic = {
+    /**
+     * Data
+     */
+    data: Array<ProductPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * PromotionDetailPublic
+ */
+export type PromotionDetailPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    status: PromotionStatus;
+    discount_type: PromotionDiscountType;
+    /**
+     * Discount Value
+     */
+    discount_value: string;
+    /**
+     * Starts At
+     */
+    starts_at: string;
+    /**
+     * Ends At
+     */
+    ends_at: string | null;
+    /**
+     * Description
+     */
+    description: string | null;
+    source_type: SourceType;
+    /**
+     * Is Demo
+     */
+    is_demo: boolean;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Time State
+     */
+    time_state?: string;
+    /**
+     * Currency
+     */
+    currency?: string;
+    /**
+     * Product Count
+     */
+    product_count?: number;
+    /**
+     * Data Warnings
+     */
+    data_warnings?: Array<string>;
+    /**
+     * Product Ids
+     */
+    product_ids?: Array<string>;
+};
+
+/**
+ * PromotionDiscountType
+ */
+export type PromotionDiscountType = 'percent_off' | 'amount_off' | 'fixed_price';
+
+/**
+ * PromotionPublic
+ */
+export type PromotionPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    status: PromotionStatus;
+    discount_type: PromotionDiscountType;
+    /**
+     * Discount Value
+     */
+    discount_value: string;
+    /**
+     * Starts At
+     */
+    starts_at: string;
+    /**
+     * Ends At
+     */
+    ends_at: string | null;
+    /**
+     * Description
+     */
+    description: string | null;
+    source_type: SourceType;
+    /**
+     * Is Demo
+     */
+    is_demo: boolean;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Time State
+     */
+    time_state?: string;
+    /**
+     * Currency
+     */
+    currency?: string;
+    /**
+     * Product Count
+     */
+    product_count?: number;
+    /**
+     * Data Warnings
+     */
+    data_warnings?: Array<string>;
+};
+
+/**
+ * PromotionStatus
+ */
+export type PromotionStatus = 'draft' | 'scheduled' | 'active' | 'ended' | 'cancelled';
+
+/**
+ * PromotionsPublic
+ */
+export type PromotionsPublic = {
+    /**
+     * Data
+     */
+    data: Array<PromotionPublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -446,7 +2190,147 @@ export type RetrievedChunkPublic = {
      * Score
      */
     score: number;
+    /**
+     * Filename
+     */
+    filename?: string | null;
+    /**
+     * Chunk Index
+     */
+    chunk_index?: number | null;
+    /**
+     * Category
+     */
+    category?: string | null;
+    /**
+     * Version
+     */
+    version?: string | null;
+    /**
+     * Effective Until
+     */
+    effective_until?: string | null;
+    /**
+     * Is Expired
+     */
+    is_expired?: boolean;
 };
+
+/**
+ * SalesSummary
+ *
+ * 全部商品销售汇总摘要。
+ */
+export type SalesSummary = {
+    /**
+     * Date From
+     */
+    date_from: string;
+    /**
+     * Date To
+     */
+    date_to: string;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Total Revenue
+     */
+    total_revenue: string;
+    /**
+     * Total Units Sold
+     */
+    total_units_sold: number;
+    /**
+     * Order Count
+     */
+    order_count: number;
+    /**
+     * Product Count
+     *
+     * 有销售记录的商品数
+     */
+    product_count: number;
+    /**
+     * Days In Range
+     *
+     * 闭区间天数
+     */
+    days_in_range: number;
+    /**
+     * Days With Orders
+     *
+     * 有销售记录的业务日数
+     */
+    days_with_orders: number;
+    /**
+     * Metric Definition
+     *
+     * 指标口径说明
+     */
+    metric_definition?: string;
+};
+
+/**
+ * SnapshotPoint
+ *
+ * 一条被引用的 ok 快照证据；age 以采集时间 collected_at 计算。
+ */
+export type SnapshotPoint = {
+    /**
+     * Snapshot Id
+     */
+    snapshot_id: string;
+    /**
+     * Price
+     */
+    price: string | null;
+    /**
+     * List Price
+     */
+    list_price: string | null;
+    /**
+     * Currency
+     */
+    currency: string;
+    status: SnapshotStatus;
+    /**
+     * Observed At
+     */
+    observed_at: string;
+    /**
+     * Collected At
+     */
+    collected_at: string;
+    source_type: SourceType;
+    /**
+     * Source Ref
+     */
+    source_ref: string | null;
+    /**
+     * Conflict
+     */
+    conflict: boolean;
+    /**
+     * Age Seconds
+     */
+    age_seconds: number;
+    /**
+     * Is Stale
+     */
+    is_stale: boolean;
+};
+
+/**
+ * SnapshotStatus
+ */
+export type SnapshotStatus = 'ok' | 'missing' | 'error' | 'unsupported';
+
+/**
+ * SourceType
+ */
+export type SourceType = 'manual' | 'import' | 'provider' | 'demo';
 
 /**
  * Token
@@ -460,6 +2344,30 @@ export type Token = {
      * Token Type
      */
     token_type?: string;
+};
+
+/**
+ * TrendPoint
+ *
+ * 单个业务日的销售指标点。
+ */
+export type TrendPoint = {
+    /**
+     * Business Date
+     */
+    business_date: string;
+    /**
+     * Revenue
+     */
+    revenue: string;
+    /**
+     * Units Sold
+     */
+    units_sold: number;
+    /**
+     * Order Count
+     */
+    order_count: number;
 };
 
 /**
@@ -1881,6 +3789,1597 @@ export type conversationsReadConversationMessagesErrors = {
 export type conversationsReadConversationMessagesError = conversationsReadConversationMessagesErrors[keyof conversationsReadConversationMessagesErrors];
 
 export type conversationsReadConversationMessagesResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type productsListProductsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Status
+         */
+        status?: ProductStatus | null;
+        /**
+         * Platform
+         */
+        platform?: Platform | null;
+    };
+    url: '/api/v1/products/';
+};
+
+export type productsListProductsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type productsListProductsError = productsListProductsErrors[keyof productsListProductsErrors];
+
+export type productsListProductsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductsPublic;
+};
+
+export type productsListProductsResponse = productsListProductsResponses[keyof productsListProductsResponses];
+
+export type productsCreateProductEndpointData = {
+    body: ProductCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/products/';
+};
+
+export type productsCreateProductEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type productsCreateProductEndpointError = productsCreateProductEndpointErrors[keyof productsCreateProductEndpointErrors];
+
+export type productsCreateProductEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    201: ProductPublic;
+};
+
+export type productsCreateProductEndpointResponse = productsCreateProductEndpointResponses[keyof productsCreateProductEndpointResponses];
+
+export type productsArchiveProductEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}';
+};
+
+export type productsArchiveProductEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type productsArchiveProductEndpointError = productsArchiveProductEndpointErrors[keyof productsArchiveProductEndpointErrors];
+
+export type productsArchiveProductEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type productsArchiveProductEndpointResponse = productsArchiveProductEndpointResponses[keyof productsArchiveProductEndpointResponses];
+
+export type productsGetProductEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}';
+};
+
+export type productsGetProductEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type productsGetProductEndpointError = productsGetProductEndpointErrors[keyof productsGetProductEndpointErrors];
+
+export type productsGetProductEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductPublic;
+};
+
+export type productsGetProductEndpointResponse = productsGetProductEndpointResponses[keyof productsGetProductEndpointResponses];
+
+export type productsUpdateProductEndpointData = {
+    body: ProductUpdate;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}';
+};
+
+export type productsUpdateProductEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type productsUpdateProductEndpointError = productsUpdateProductEndpointErrors[keyof productsUpdateProductEndpointErrors];
+
+export type productsUpdateProductEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductPublic;
+};
+
+export type productsUpdateProductEndpointResponse = productsUpdateProductEndpointResponses[keyof productsUpdateProductEndpointResponses];
+
+export type ordersListOrdersEndpointData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Status
+         */
+        status?: OrderStatus | null;
+        /**
+         * Platform
+         */
+        platform?: Platform | null;
+        /**
+         * Ordered From
+         */
+        ordered_from?: string | null;
+        /**
+         * Ordered To
+         */
+        ordered_to?: string | null;
+    };
+    url: '/api/v1/orders/';
+};
+
+export type ordersListOrdersEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type ordersListOrdersEndpointError = ordersListOrdersEndpointErrors[keyof ordersListOrdersEndpointErrors];
+
+export type ordersListOrdersEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: OrdersPublic;
+};
+
+export type ordersListOrdersEndpointResponse = ordersListOrdersEndpointResponses[keyof ordersListOrdersEndpointResponses];
+
+export type ordersGetOrderEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Order Id
+         */
+        order_id: string;
+    };
+    query?: never;
+    url: '/api/v1/orders/{order_id}';
+};
+
+export type ordersGetOrderEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type ordersGetOrderEndpointError = ordersGetOrderEndpointErrors[keyof ordersGetOrderEndpointErrors];
+
+export type ordersGetOrderEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: OrderDetailPublic;
+};
+
+export type ordersGetOrderEndpointResponse = ordersGetOrderEndpointResponses[keyof ordersGetOrderEndpointResponses];
+
+export type productMetricsListDailyMetricsEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query: {
+        /**
+         * Date From
+         */
+        date_from: string;
+        /**
+         * Date To
+         */
+        date_to: string;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/products/{product_id}/daily-metrics';
+};
+
+export type productMetricsListDailyMetricsEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type productMetricsListDailyMetricsEndpointError = productMetricsListDailyMetricsEndpointErrors[keyof productMetricsListDailyMetricsEndpointErrors];
+
+export type productMetricsListDailyMetricsEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: DailyMetricsPublic;
+};
+
+export type productMetricsListDailyMetricsEndpointResponse = productMetricsListDailyMetricsEndpointResponses[keyof productMetricsListDailyMetricsEndpointResponses];
+
+export type productMetricsSummarizeDailyMetricsEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query: {
+        /**
+         * Date From
+         */
+        date_from: string;
+        /**
+         * Date To
+         */
+        date_to: string;
+    };
+    url: '/api/v1/products/{product_id}/daily-metrics/summary';
+};
+
+export type productMetricsSummarizeDailyMetricsEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type productMetricsSummarizeDailyMetricsEndpointError = productMetricsSummarizeDailyMetricsEndpointErrors[keyof productMetricsSummarizeDailyMetricsEndpointErrors];
+
+export type productMetricsSummarizeDailyMetricsEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetricsSummaryPublic;
+};
+
+export type productMetricsSummarizeDailyMetricsEndpointResponse = productMetricsSummarizeDailyMetricsEndpointResponses[keyof productMetricsSummarizeDailyMetricsEndpointResponses];
+
+export type inventoryGetCurrentInventoryEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: {
+        /**
+         * As Of
+         */
+        as_of?: string | null;
+    };
+    url: '/api/v1/products/{product_id}/inventory';
+};
+
+export type inventoryGetCurrentInventoryEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type inventoryGetCurrentInventoryEndpointError = inventoryGetCurrentInventoryEndpointErrors[keyof inventoryGetCurrentInventoryEndpointErrors];
+
+export type inventoryGetCurrentInventoryEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: CurrentInventoryPublic;
+};
+
+export type inventoryGetCurrentInventoryEndpointResponse = inventoryGetCurrentInventoryEndpointResponses[keyof inventoryGetCurrentInventoryEndpointResponses];
+
+export type inventoryListInventoryHistoryEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query: {
+        /**
+         * Start
+         */
+        start: string;
+        /**
+         * End
+         */
+        end: string;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/products/{product_id}/inventory/history';
+};
+
+export type inventoryListInventoryHistoryEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type inventoryListInventoryHistoryEndpointError = inventoryListInventoryHistoryEndpointErrors[keyof inventoryListInventoryHistoryEndpointErrors];
+
+export type inventoryListInventoryHistoryEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: InventorySnapshotsPublic;
+};
+
+export type inventoryListInventoryHistoryEndpointResponse = inventoryListInventoryHistoryEndpointResponses[keyof inventoryListInventoryHistoryEndpointResponses];
+
+export type promotionsListPromotionsEndpointData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Start
+         */
+        start?: string | null;
+        /**
+         * End
+         */
+        end?: string | null;
+        /**
+         * Status
+         */
+        status?: PromotionStatus | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/promotions';
+};
+
+export type promotionsListPromotionsEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type promotionsListPromotionsEndpointError = promotionsListPromotionsEndpointErrors[keyof promotionsListPromotionsEndpointErrors];
+
+export type promotionsListPromotionsEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: PromotionsPublic;
+};
+
+export type promotionsListPromotionsEndpointResponse = promotionsListPromotionsEndpointResponses[keyof promotionsListPromotionsEndpointResponses];
+
+export type promotionsGetPromotionEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Promotion Id
+         */
+        promotion_id: string;
+    };
+    query?: never;
+    url: '/api/v1/promotions/{promotion_id}';
+};
+
+export type promotionsGetPromotionEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type promotionsGetPromotionEndpointError = promotionsGetPromotionEndpointErrors[keyof promotionsGetPromotionEndpointErrors];
+
+export type promotionsGetPromotionEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: PromotionDetailPublic;
+};
+
+export type promotionsGetPromotionEndpointResponse = promotionsGetPromotionEndpointResponses[keyof promotionsGetPromotionEndpointResponses];
+
+export type promotionsListProductPromotionsEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query: {
+        /**
+         * Start
+         */
+        start: string;
+        /**
+         * End
+         */
+        end: string;
+        /**
+         * Status
+         */
+        status?: Array<PromotionStatus> | null;
+    };
+    url: '/api/v1/products/{product_id}/promotions';
+};
+
+export type promotionsListProductPromotionsEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type promotionsListProductPromotionsEndpointError = promotionsListProductPromotionsEndpointErrors[keyof promotionsListProductPromotionsEndpointErrors];
+
+export type promotionsListProductPromotionsEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductPromotionsPublic;
+};
+
+export type promotionsListProductPromotionsEndpointResponse = promotionsListProductPromotionsEndpointResponses[keyof promotionsListProductPromotionsEndpointResponses];
+
+export type salesStatsAggregateSalesEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query: {
+        /**
+         * Date From
+         *
+         * 业务日起始（含，YYYY-MM-DD）
+         */
+        date_from: string;
+        /**
+         * Date To
+         *
+         * 业务日截止（含，YYYY-MM-DD）
+         */
+        date_to: string;
+        /**
+         * Tz
+         *
+         * 时区名称，默认使用 SHOP_TIMEZONE
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/sales/stats/products/{product_id}/aggregate';
+};
+
+export type salesStatsAggregateSalesEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type salesStatsAggregateSalesEndpointError = salesStatsAggregateSalesEndpointErrors[keyof salesStatsAggregateSalesEndpointErrors];
+
+export type salesStatsAggregateSalesEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: AggregateSales;
+};
+
+export type salesStatsAggregateSalesEndpointResponse = salesStatsAggregateSalesEndpointResponses[keyof salesStatsAggregateSalesEndpointResponses];
+
+export type salesStatsCompareSalesEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query: {
+        /**
+         * Base From
+         *
+         * 基期起始（含，YYYY-MM-DD）
+         */
+        base_from: string;
+        /**
+         * Base To
+         *
+         * 基期截止（含，YYYY-MM-DD）
+         */
+        base_to: string;
+        /**
+         * Current From
+         *
+         * 对比期起始（含，YYYY-MM-DD）
+         */
+        current_from: string;
+        /**
+         * Current To
+         *
+         * 对比期截止（含，YYYY-MM-DD）
+         */
+        current_to: string;
+        /**
+         * Allow Overlap
+         *
+         * 允许两期重叠时仍计算（附说明）
+         */
+        allow_overlap?: boolean;
+        /**
+         * Tz
+         *
+         * 时区名称，默认使用 SHOP_TIMEZONE
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/sales/stats/products/{product_id}/compare';
+};
+
+export type salesStatsCompareSalesEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type salesStatsCompareSalesEndpointError = salesStatsCompareSalesEndpointErrors[keyof salesStatsCompareSalesEndpointErrors];
+
+export type salesStatsCompareSalesEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompareSales;
+};
+
+export type salesStatsCompareSalesEndpointResponse = salesStatsCompareSalesEndpointResponses[keyof salesStatsCompareSalesEndpointResponses];
+
+export type salesPerformanceProductTrendEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query: {
+        /**
+         * Date From
+         *
+         * 业务日起始（含，YYYY-MM-DD）
+         */
+        date_from: string;
+        /**
+         * Date To
+         *
+         * 业务日截止（含，YYYY-MM-DD）
+         */
+        date_to: string;
+        /**
+         * Tz
+         *
+         * 时区名称，默认使用 SHOP_TIMEZONE
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/sales/performance/products/{product_id}/trend';
+};
+
+export type salesPerformanceProductTrendEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type salesPerformanceProductTrendEndpointError = salesPerformanceProductTrendEndpointErrors[keyof salesPerformanceProductTrendEndpointErrors];
+
+export type salesPerformanceProductTrendEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductTrend;
+};
+
+export type salesPerformanceProductTrendEndpointResponse = salesPerformanceProductTrendEndpointResponses[keyof salesPerformanceProductTrendEndpointResponses];
+
+export type salesPerformanceRankProductsEndpointData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Date From
+         *
+         * 业务日起始（含，YYYY-MM-DD）
+         */
+        date_from: string;
+        /**
+         * Date To
+         *
+         * 业务日截止（含，YYYY-MM-DD）
+         */
+        date_to: string;
+        /**
+         * Sort By
+         *
+         * 排序指标：revenue / units / orders
+         */
+        sort_by?: string;
+        /**
+         * Sort Order
+         *
+         * 排序方向：desc（Top）/ asc（Bottom）
+         */
+        sort_order?: string;
+        /**
+         * Limit
+         *
+         * 返回条数
+         */
+        limit?: number;
+        /**
+         * Offset
+         *
+         * 跳过条数
+         */
+        offset?: number;
+        /**
+         * Tz
+         *
+         * 时区名称，默认使用 SHOP_TIMEZONE
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/sales/performance/products/top';
+};
+
+export type salesPerformanceRankProductsEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type salesPerformanceRankProductsEndpointError = salesPerformanceRankProductsEndpointErrors[keyof salesPerformanceRankProductsEndpointErrors];
+
+export type salesPerformanceRankProductsEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductRankResult;
+};
+
+export type salesPerformanceRankProductsEndpointResponse = salesPerformanceRankProductsEndpointResponses[keyof salesPerformanceRankProductsEndpointResponses];
+
+export type salesPerformanceSalesSummaryEndpointData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Date From
+         *
+         * 业务日起始（含，YYYY-MM-DD）
+         */
+        date_from: string;
+        /**
+         * Date To
+         *
+         * 业务日截止（含，YYYY-MM-DD）
+         */
+        date_to: string;
+        /**
+         * Tz
+         *
+         * 时区名称，默认使用 SHOP_TIMEZONE
+         */
+        tz?: string | null;
+    };
+    url: '/api/v1/sales/performance/summary';
+};
+
+export type salesPerformanceSalesSummaryEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type salesPerformanceSalesSummaryEndpointError = salesPerformanceSalesSummaryEndpointErrors[keyof salesPerformanceSalesSummaryEndpointErrors];
+
+export type salesPerformanceSalesSummaryEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: SalesSummary;
+};
+
+export type salesPerformanceSalesSummaryEndpointResponse = salesPerformanceSalesSummaryEndpointResponses[keyof salesPerformanceSalesSummaryEndpointResponses];
+
+export type competitorsListCompetitorsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Status
+         */
+        status?: CompetitorStatus | null;
+        /**
+         * Platform
+         */
+        platform?: Platform | null;
+    };
+    url: '/api/v1/competitors/';
+};
+
+export type competitorsListCompetitorsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorsListCompetitorsError = competitorsListCompetitorsErrors[keyof competitorsListCompetitorsErrors];
+
+export type competitorsListCompetitorsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorsPublic;
+};
+
+export type competitorsListCompetitorsResponse = competitorsListCompetitorsResponses[keyof competitorsListCompetitorsResponses];
+
+export type competitorsCreateCompetitorEndpointData = {
+    body: CompetitorCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/competitors/';
+};
+
+export type competitorsCreateCompetitorEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorsCreateCompetitorEndpointError = competitorsCreateCompetitorEndpointErrors[keyof competitorsCreateCompetitorEndpointErrors];
+
+export type competitorsCreateCompetitorEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    201: CompetitorPublic;
+};
+
+export type competitorsCreateCompetitorEndpointResponse = competitorsCreateCompetitorEndpointResponses[keyof competitorsCreateCompetitorEndpointResponses];
+
+export type competitorsArchiveCompetitorEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Competitor Id
+         */
+        competitor_id: string;
+    };
+    query?: never;
+    url: '/api/v1/competitors/{competitor_id}';
+};
+
+export type competitorsArchiveCompetitorEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorsArchiveCompetitorEndpointError = competitorsArchiveCompetitorEndpointErrors[keyof competitorsArchiveCompetitorEndpointErrors];
+
+export type competitorsArchiveCompetitorEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type competitorsArchiveCompetitorEndpointResponse = competitorsArchiveCompetitorEndpointResponses[keyof competitorsArchiveCompetitorEndpointResponses];
+
+export type competitorsGetCompetitorEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Competitor Id
+         */
+        competitor_id: string;
+    };
+    query?: never;
+    url: '/api/v1/competitors/{competitor_id}';
+};
+
+export type competitorsGetCompetitorEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorsGetCompetitorEndpointError = competitorsGetCompetitorEndpointErrors[keyof competitorsGetCompetitorEndpointErrors];
+
+export type competitorsGetCompetitorEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorPublic;
+};
+
+export type competitorsGetCompetitorEndpointResponse = competitorsGetCompetitorEndpointResponses[keyof competitorsGetCompetitorEndpointResponses];
+
+export type competitorsUpdateCompetitorEndpointData = {
+    body: CompetitorUpdate;
+    path: {
+        /**
+         * Competitor Id
+         */
+        competitor_id: string;
+    };
+    query?: never;
+    url: '/api/v1/competitors/{competitor_id}';
+};
+
+export type competitorsUpdateCompetitorEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorsUpdateCompetitorEndpointError = competitorsUpdateCompetitorEndpointErrors[keyof competitorsUpdateCompetitorEndpointErrors];
+
+export type competitorsUpdateCompetitorEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorPublic;
+};
+
+export type competitorsUpdateCompetitorEndpointResponse = competitorsUpdateCompetitorEndpointResponses[keyof competitorsUpdateCompetitorEndpointResponses];
+
+export type competitorProductsListCompetitorProductsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Competitor Id
+         */
+        competitor_id?: string | null;
+        /**
+         * Status
+         */
+        status?: CompetitorStatus | null;
+    };
+    url: '/api/v1/competitor-products/';
+};
+
+export type competitorProductsListCompetitorProductsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorProductsListCompetitorProductsError = competitorProductsListCompetitorProductsErrors[keyof competitorProductsListCompetitorProductsErrors];
+
+export type competitorProductsListCompetitorProductsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorProductsPublic;
+};
+
+export type competitorProductsListCompetitorProductsResponse = competitorProductsListCompetitorProductsResponses[keyof competitorProductsListCompetitorProductsResponses];
+
+export type competitorProductsCreateCompetitorProductEndpointData = {
+    body: CompetitorProductCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/competitor-products/';
+};
+
+export type competitorProductsCreateCompetitorProductEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorProductsCreateCompetitorProductEndpointError = competitorProductsCreateCompetitorProductEndpointErrors[keyof competitorProductsCreateCompetitorProductEndpointErrors];
+
+export type competitorProductsCreateCompetitorProductEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    201: CompetitorProductPublic;
+};
+
+export type competitorProductsCreateCompetitorProductEndpointResponse = competitorProductsCreateCompetitorProductEndpointResponses[keyof competitorProductsCreateCompetitorProductEndpointResponses];
+
+export type competitorProductsArchiveCompetitorProductEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Competitor Product Id
+         */
+        competitor_product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/competitor-products/{competitor_product_id}';
+};
+
+export type competitorProductsArchiveCompetitorProductEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorProductsArchiveCompetitorProductEndpointError = competitorProductsArchiveCompetitorProductEndpointErrors[keyof competitorProductsArchiveCompetitorProductEndpointErrors];
+
+export type competitorProductsArchiveCompetitorProductEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: Message;
+};
+
+export type competitorProductsArchiveCompetitorProductEndpointResponse = competitorProductsArchiveCompetitorProductEndpointResponses[keyof competitorProductsArchiveCompetitorProductEndpointResponses];
+
+export type competitorProductsGetCompetitorProductEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Competitor Product Id
+         */
+        competitor_product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/competitor-products/{competitor_product_id}';
+};
+
+export type competitorProductsGetCompetitorProductEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorProductsGetCompetitorProductEndpointError = competitorProductsGetCompetitorProductEndpointErrors[keyof competitorProductsGetCompetitorProductEndpointErrors];
+
+export type competitorProductsGetCompetitorProductEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorProductPublic;
+};
+
+export type competitorProductsGetCompetitorProductEndpointResponse = competitorProductsGetCompetitorProductEndpointResponses[keyof competitorProductsGetCompetitorProductEndpointResponses];
+
+export type competitorProductsUpdateCompetitorProductEndpointData = {
+    body: CompetitorProductUpdate;
+    path: {
+        /**
+         * Competitor Product Id
+         */
+        competitor_product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/competitor-products/{competitor_product_id}';
+};
+
+export type competitorProductsUpdateCompetitorProductEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorProductsUpdateCompetitorProductEndpointError = competitorProductsUpdateCompetitorProductEndpointErrors[keyof competitorProductsUpdateCompetitorProductEndpointErrors];
+
+export type competitorProductsUpdateCompetitorProductEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorProductPublic;
+};
+
+export type competitorProductsUpdateCompetitorProductEndpointResponse = competitorProductsUpdateCompetitorProductEndpointResponses[keyof competitorProductsUpdateCompetitorProductEndpointResponses];
+
+export type competitorProductsListLinksData = {
+    body?: never;
+    path: {
+        /**
+         * Competitor Product Id
+         */
+        competitor_product_id: string;
+    };
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Status
+         */
+        status?: LinkStatus | null;
+    };
+    url: '/api/v1/competitor-products/{competitor_product_id}/links';
+};
+
+export type competitorProductsListLinksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorProductsListLinksError = competitorProductsListLinksErrors[keyof competitorProductsListLinksErrors];
+
+export type competitorProductsListLinksResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorLinksPublic;
+};
+
+export type competitorProductsListLinksResponse = competitorProductsListLinksResponses[keyof competitorProductsListLinksResponses];
+
+export type competitorProductsCreateLinkEndpointData = {
+    body: CompetitorLinkCreate;
+    path: {
+        /**
+         * Competitor Product Id
+         */
+        competitor_product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/competitor-products/{competitor_product_id}/links';
+};
+
+export type competitorProductsCreateLinkEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorProductsCreateLinkEndpointError = competitorProductsCreateLinkEndpointErrors[keyof competitorProductsCreateLinkEndpointErrors];
+
+export type competitorProductsCreateLinkEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    201: CompetitorLinkPublic;
+};
+
+export type competitorProductsCreateLinkEndpointResponse = competitorProductsCreateLinkEndpointResponses[keyof competitorProductsCreateLinkEndpointResponses];
+
+export type competitorProductsRemoveLinkEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Competitor Product Id
+         */
+        competitor_product_id: string;
+        /**
+         * Link Id
+         */
+        link_id: string;
+    };
+    query?: never;
+    url: '/api/v1/competitor-products/{competitor_product_id}/links/{link_id}';
+};
+
+export type competitorProductsRemoveLinkEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorProductsRemoveLinkEndpointError = competitorProductsRemoveLinkEndpointErrors[keyof competitorProductsRemoveLinkEndpointErrors];
+
+export type competitorProductsRemoveLinkEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorLinkPublic;
+};
+
+export type competitorProductsRemoveLinkEndpointResponse = competitorProductsRemoveLinkEndpointResponses[keyof competitorProductsRemoveLinkEndpointResponses];
+
+export type competitorSnapshotsListCompetitorSnapshotsData = {
+    body?: never;
+    path: {
+        /**
+         * Competitor Product Id
+         */
+        competitor_product_id: string;
+    };
+    query: {
+        /**
+         * Start
+         */
+        start: string;
+        /**
+         * End
+         */
+        end: string;
+        /**
+         * Status
+         */
+        status?: SnapshotStatus | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/competitor-products/{competitor_product_id}/snapshots';
+};
+
+export type competitorSnapshotsListCompetitorSnapshotsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorSnapshotsListCompetitorSnapshotsError = competitorSnapshotsListCompetitorSnapshotsErrors[keyof competitorSnapshotsListCompetitorSnapshotsErrors];
+
+export type competitorSnapshotsListCompetitorSnapshotsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorSnapshotsPublic;
+};
+
+export type competitorSnapshotsListCompetitorSnapshotsResponse = competitorSnapshotsListCompetitorSnapshotsResponses[keyof competitorSnapshotsListCompetitorSnapshotsResponses];
+
+export type competitorImportsDownloadTemplateData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/competitor-imports/template';
+};
+
+export type competitorImportsDownloadTemplateResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type competitorImportsPreviewImportData = {
+    body: Body_competitor_imports_preview_import;
+    path?: never;
+    query?: never;
+    url: '/api/v1/competitor-imports/preview';
+};
+
+export type competitorImportsPreviewImportErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorImportsPreviewImportError = competitorImportsPreviewImportErrors[keyof competitorImportsPreviewImportErrors];
+
+export type competitorImportsPreviewImportResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorImportReport;
+};
+
+export type competitorImportsPreviewImportResponse = competitorImportsPreviewImportResponses[keyof competitorImportsPreviewImportResponses];
+
+export type competitorImportsReadImportBatchesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Competitor Id
+         */
+        competitor_id?: string | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/competitor-imports';
+};
+
+export type competitorImportsReadImportBatchesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorImportsReadImportBatchesError = competitorImportsReadImportBatchesErrors[keyof competitorImportsReadImportBatchesErrors];
+
+export type competitorImportsReadImportBatchesResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorImportBatchesPublic;
+};
+
+export type competitorImportsReadImportBatchesResponse = competitorImportsReadImportBatchesResponses[keyof competitorImportsReadImportBatchesResponses];
+
+export type competitorImportsImportCsvData = {
+    body: Body_competitor_imports_import_csv;
+    path?: never;
+    query?: never;
+    url: '/api/v1/competitor-imports';
+};
+
+export type competitorImportsImportCsvErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorImportsImportCsvError = competitorImportsImportCsvErrors[keyof competitorImportsImportCsvErrors];
+
+export type competitorImportsImportCsvResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompetitorImportReport;
+};
+
+export type competitorImportsImportCsvResponse = competitorImportsImportCsvResponses[keyof competitorImportsImportCsvResponses];
+
+export type competitorAnalysisGetPriceChangeData = {
+    body?: never;
+    path: {
+        /**
+         * Competitor Product Id
+         */
+        competitor_product_id: string;
+    };
+    query?: {
+        /**
+         * Base Snapshot Id
+         */
+        base_snapshot_id?: string | null;
+        /**
+         * Current Snapshot Id
+         */
+        current_snapshot_id?: string | null;
+    };
+    url: '/api/v1/competitor-products/{competitor_product_id}/price-change';
+};
+
+export type competitorAnalysisGetPriceChangeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorAnalysisGetPriceChangeError = competitorAnalysisGetPriceChangeErrors[keyof competitorAnalysisGetPriceChangeErrors];
+
+export type competitorAnalysisGetPriceChangeResponses = {
+    /**
+     * Successful Response
+     */
+    200: PriceChange;
+};
+
+export type competitorAnalysisGetPriceChangeResponse = competitorAnalysisGetPriceChangeResponses[keyof competitorAnalysisGetPriceChangeResponses];
+
+export type competitorAnalysisGetPriceGapData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/price-gap';
+};
+
+export type competitorAnalysisGetPriceGapErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type competitorAnalysisGetPriceGapError = competitorAnalysisGetPriceGapErrors[keyof competitorAnalysisGetPriceGapErrors];
+
+export type competitorAnalysisGetPriceGapResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductPriceGap;
+};
+
+export type competitorAnalysisGetPriceGapResponse = competitorAnalysisGetPriceGapResponses[keyof competitorAnalysisGetPriceGapResponses];
+
+export type analysisAgentRunAnalysisAgentData = {
+    body: AnalysisAgentRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agent/analysis';
+};
+
+export type analysisAgentRunAnalysisAgentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analysisAgentRunAnalysisAgentError = analysisAgentRunAnalysisAgentErrors[keyof analysisAgentRunAnalysisAgentErrors];
+
+export type analysisAgentRunAnalysisAgentResponses = {
+    /**
+     * Successful Response
+     */
+    200: AnalysisAgentAskResponse;
+};
+
+export type analysisAgentRunAnalysisAgentResponse = analysisAgentRunAnalysisAgentResponses[keyof analysisAgentRunAnalysisAgentResponses];
+
+export type analysisAgentStreamAnalysisAgentData = {
+    body: AnalysisAgentRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agent/analysis/stream';
+};
+
+export type analysisAgentStreamAnalysisAgentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analysisAgentStreamAnalysisAgentError = analysisAgentStreamAnalysisAgentErrors[keyof analysisAgentStreamAnalysisAgentErrors];
+
+export type analysisAgentStreamAnalysisAgentResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type analysisAgentListAnalysisConversationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agent/analysis/conversations';
+};
+
+export type analysisAgentListAnalysisConversationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AnalysisConversationsPublic;
+};
+
+export type analysisAgentListAnalysisConversationsResponse = analysisAgentListAnalysisConversationsResponses[keyof analysisAgentListAnalysisConversationsResponses];
+
+export type analysisAgentCreateAnalysisConversationData = {
+    body: AnalysisConversationBase;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agent/analysis/conversations';
+};
+
+export type analysisAgentCreateAnalysisConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analysisAgentCreateAnalysisConversationError = analysisAgentCreateAnalysisConversationErrors[keyof analysisAgentCreateAnalysisConversationErrors];
+
+export type analysisAgentCreateAnalysisConversationResponses = {
+    /**
+     * Successful Response
+     */
+    200: AnalysisConversationPublic;
+};
+
+export type analysisAgentCreateAnalysisConversationResponse = analysisAgentCreateAnalysisConversationResponses[keyof analysisAgentCreateAnalysisConversationResponses];
+
+export type analysisAgentDeleteAnalysisConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agent/analysis/conversations/{conversation_id}';
+};
+
+export type analysisAgentDeleteAnalysisConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analysisAgentDeleteAnalysisConversationError = analysisAgentDeleteAnalysisConversationErrors[keyof analysisAgentDeleteAnalysisConversationErrors];
+
+export type analysisAgentDeleteAnalysisConversationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type analysisAgentDeleteAnalysisConversationResponse = analysisAgentDeleteAnalysisConversationResponses[keyof analysisAgentDeleteAnalysisConversationResponses];
+
+export type analysisAgentReadAnalysisConversationMessagesData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agent/analysis/conversations/{conversation_id}/messages';
+};
+
+export type analysisAgentReadAnalysisConversationMessagesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analysisAgentReadAnalysisConversationMessagesError = analysisAgentReadAnalysisConversationMessagesErrors[keyof analysisAgentReadAnalysisConversationMessagesErrors];
+
+export type analysisAgentReadAnalysisConversationMessagesResponses = {
     /**
      * Successful Response
      */

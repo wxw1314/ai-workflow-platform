@@ -16,6 +16,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
+import { Route as LayoutAnalysisRouteImport } from './routes/_layout/analysis'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
 import { Route as LayoutKnowledgeBasesRouteImport } from './routes/_layout/knowledge-bases'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
@@ -56,6 +57,11 @@ const LayoutIndexRoute = LayoutIndexRouteImport.update({
 const LayoutAdminRoute = LayoutAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutAnalysisRoute = LayoutAnalysisRouteImport.update({
+  id: '/analysis',
+  path: '/analysis',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutItemsRoute = LayoutItemsRouteImport.update({
@@ -104,6 +110,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/analysis': typeof LayoutAnalysisRoute
   '/items': typeof LayoutItemsRoute
   '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
   '/settings': typeof LayoutSettingsRoute
@@ -118,6 +125,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/analysis': typeof LayoutAnalysisRoute
   '/items': typeof LayoutItemsRoute
   '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
   '/settings': typeof LayoutSettingsRoute
@@ -134,6 +142,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/_layout/admin': typeof LayoutAdminRoute
+  '/_layout/analysis': typeof LayoutAnalysisRoute
   '/_layout/items': typeof LayoutItemsRoute
   '/_layout/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
   '/_layout/settings': typeof LayoutSettingsRoute
@@ -152,6 +161,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/analysis'
     | '/items'
     | '/knowledge-bases'
     | '/settings'
@@ -166,6 +176,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/analysis'
     | '/items'
     | '/knowledge-bases'
     | '/settings'
@@ -181,6 +192,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/_layout/admin'
+    | '/_layout/analysis'
     | '/_layout/items'
     | '/_layout/knowledge-bases'
     | '/_layout/settings'
@@ -248,6 +260,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof LayoutAdminRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/analysis': {
+      id: '/_layout/analysis'
+      path: '/analysis'
+      fullPath: '/analysis'
+      preLoaderRoute: typeof LayoutAnalysisRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/items': {
@@ -334,6 +353,7 @@ const LayoutKnowledgeBasesRouteWithChildren =
 
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
+  LayoutAnalysisRoute: typeof LayoutAnalysisRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
   LayoutKnowledgeBasesRoute: typeof LayoutKnowledgeBasesRouteWithChildren
   LayoutSettingsRoute: typeof LayoutSettingsRoute
@@ -343,6 +363,7 @@ interface LayoutRouteChildren {
 
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
+  LayoutAnalysisRoute: LayoutAnalysisRoute,
   LayoutItemsRoute: LayoutItemsRoute,
   LayoutKnowledgeBasesRoute: LayoutKnowledgeBasesRouteWithChildren,
   LayoutSettingsRoute: LayoutSettingsRoute,

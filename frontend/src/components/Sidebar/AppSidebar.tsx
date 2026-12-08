@@ -1,5 +1,4 @@
-
-import { BookOpen, Briefcase, Home, Users } from "lucide-react"
+import { BarChart3, BookOpen, Briefcase, Home, Users } from "lucide-react"
 
 import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
@@ -17,6 +16,7 @@ const baseItems: Item[] = [
   { icon: Home, title: "Dashboard", path: "/" },
   { icon: Briefcase, title: "Items", path: "/items" },
   { icon: BookOpen, title: "Knowledge Bases", path: "/knowledge-bases" },
+  { icon: BarChart3, title: "经营分析", path: "/analysis" },
 ]
 
 export function AppSidebar() {
