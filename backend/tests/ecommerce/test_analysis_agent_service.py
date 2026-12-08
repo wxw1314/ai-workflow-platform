@@ -82,8 +82,8 @@ class TestToolWhitelist:
 
     def test_all_tool_names_total(self) -> None:
         # 8 查询 + 4 计算 + 1 知识库 = 13
-        assert len(ALL_ANALYSIS_TOOL_NAMES) == 13
-        assert len(set(ALL_ANALYSIS_TOOL_NAMES)) == 13, "重复工具名"
+        assert len(ALL_ANALYSIS_TOOL_NAMES) == 14
+        assert len(set(ALL_ANALYSIS_TOOL_NAMES)) == 14, "重复工具名"
 
     def test_computation_tool_names_count(self) -> None:
         assert len(COMPUTATION_TOOL_NAMES) == 4
@@ -119,7 +119,7 @@ class TestGuardSharing:
             session=session, context=context, guard=guard
         )
 
-        assert len(analysis_tools) == 8
+        assert len(analysis_tools) == 9
         assert len(computation_tools) == 4
         assert len(knowledge_tools) == 1
         assert guard.call_count == 0  # 未调用时计数为 0

@@ -103,6 +103,7 @@ def make_product(
     status: ProductStatus = ProductStatus.active,
     platform: Platform = Platform.taobao,
     category: str | None = None,
+    list_price: str | None = None,
 ) -> Product:
     product = Product(
         owner_id=owner.id,
@@ -111,6 +112,7 @@ def make_product(
         title=f"商品{sku}",
         status=status,
         category=category,
+        list_price=Decimal(list_price) if list_price is not None else None,
         source_type=SourceType.manual,
     )
     db.add(product)
@@ -320,6 +322,45 @@ def test_products_category_filter(db: Session, owner: User) -> None:
     assert result.total == 2
     items_categories = {i.category for i in result.items}
     assert items_categories == {"服装"}
+
+
+def test_products_max_price_filter(db: Session, owner: User) -> None:
+    make_product(db, owner, "CHEAP-1", list_price="39.90")
+    make_product(db, owner, "CHEAP-2", list_price="49.00")
+    make_product(db, owner, "EXPENSIVE-1", list_price="149.00")
+    result = list_products(db, ctx_for(owner), max_price=Decimal("50"))
+    skus = {i.sku for i in result.items}
+    assert skus == {"CHEAP-1", "CHEAP-2"}
+
+
+def test_products_min_price_filter(db: Session, owner: User) -> None:
+    make_product(db, owner, "CHEAP-1", list_price="39.90")
+    make_product(db, owner, "EXPENSIVE-1", list_price="149.00")
+    make_product(db, owner, "EXPENSIVE-2", list_price="999.00")
+    result = list_products(db, ctx_for(owner), min_price=Decimal("100"))
+    skus = {i.sku for i in result.items}
+    assert skus == {"EXPENSIVE-1", "EXPENSIVE-2"}
+
+
+def test_products_price_range_filter_combined(db: Session, owner: User) -> None:
+    make_product(db, owner, "LOW", list_price="10.00")
+    make_product(db, owner, "MID-1", list_price="60.00")
+    make_product(db, owner, "MID-2", list_price="89.90")
+    make_product(db, owner, "HIGH", list_price="200.00")
+    result = list_products(
+        db, ctx_for(owner), min_price=Decimal("50"), max_price=Decimal("100")
+    )
+    skus = {i.sku for i in result.items}
+    assert skus == {"MID-1", "MID-2"}
+
+
+def test_products_price_filter_excludes_null_price(db: Session, owner: User) -> None:
+    """list_price 为 null 的商品不参与价格过滤，返回结果不含它们。"""
+    make_product(db, owner, "NO-PRICE", list_price=None)
+    make_product(db, owner, "CHEAP-1", list_price="30.00")
+    result = list_products(db, ctx_for(owner), max_price=Decimal("50"))
+    skus = {i.sku for i in result.items}
+    assert skus == {"CHEAP-1"}
 
 
 def test_products_category_filter_no_match_is_explicit(db: Session, owner: User) -> None:

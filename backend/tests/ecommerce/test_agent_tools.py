@@ -8,6 +8,8 @@
 import json
 import uuid
 from collections.abc import Generator
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -66,7 +68,7 @@ def owner(two_owners) -> User:
     return two_owners[0]
 
 
-def make_product(db: Session, owner: User, sku: str = "SKU-1", category: str | None = None) -> Product:
+def make_product(db: Session, owner: User, sku: str = "SKU-1", category: str | None = None, list_price: str | None = None) -> Product:
     product = Product(
         owner_id=owner.id,
         sku=sku,
@@ -74,6 +76,7 @@ def make_product(db: Session, owner: User, sku: str = "SKU-1", category: str | N
         title=f"商品{sku}",
         status=ProductStatus.active,
         category=category,
+        list_price=Decimal(list_price) if list_price is not None else None,
         source_type=SourceType.manual,
     )
     db.add(product)
@@ -129,7 +132,7 @@ def test_tools_registered_in_fixed_whitelist(db: Session, owner: User) -> None:
     """注册的工具名与白名单完全一致，且每个工具都有中文描述。"""
     tools = tools_for(db, owner)
     assert tuple(tools) == ANALYSIS_TOOL_NAMES
-    assert len(set(ANALYSIS_TOOL_NAMES)) == len(ANALYSIS_TOOL_NAMES) == 8
+    assert len(set(ANALYSIS_TOOL_NAMES)) == len(ANALYSIS_TOOL_NAMES) == 9
     for name, item in tools.items():
         assert item.description and len(item.description.strip()) >= 10, name
         assert item.args_schema is not None
@@ -258,6 +261,187 @@ def test_query_products_category_in_schema(db: Session, owner: User) -> None:
     schema = tools_for(db, owner)["query_products"].args_schema.model_json_schema()
     assert "category" in schema["properties"]
     assert schema["properties"]["category"].get("description")
+
+
+def test_query_products_max_price_filter(db: Session, owner: User) -> None:
+    """max_price 只返回标价 <= 上限的商品。"""
+    make_product(db, owner, "CHEAP-1", list_price="39.90")
+    make_product(db, owner, "CHEAP-2", list_price="49.00")
+    make_product(db, owner, "EXPENSIVE", list_price="149.00")
+    result = payload_of(
+        tools_for(db, owner)["query_products"].invoke({"max_price": 50.0})
+    )
+    skus = {item["sku"] for item in result["data"]["items"]}
+    assert skus == {"CHEAP-1", "CHEAP-2"}
+    assert result["data"]["total"] == 2
+
+
+def test_query_products_min_price_filter(db: Session, owner: User) -> None:
+    """min_price 只返回标价 >= 下限的商品。"""
+    make_product(db, owner, "CHEAP", list_price="39.90")
+    make_product(db, owner, "EXPENSIVE-1", list_price="149.00")
+    make_product(db, owner, "EXPENSIVE-2", list_price="999.00")
+    result = payload_of(
+        tools_for(db, owner)["query_products"].invoke({"min_price": 100.0})
+    )
+    skus = {item["sku"] for item in result["data"]["items"]}
+    assert skus == {"EXPENSIVE-1", "EXPENSIVE-2"}
+
+
+def test_query_products_platform_and_max_price_combined(db: Session, owner: User) -> None:
+    """platform + max_price 组合过滤：找淘宝平台价格低于 50 的商品。"""
+    taobao_cheap = Product(
+        owner_id=owner.id, sku="TB-CHEAP", platform=Platform.taobao,
+        title="淘宝便宜货", status=ProductStatus.active,
+        list_price=Decimal("39.90"), source_type=SourceType.manual,
+    )
+    jd_cheap = Product(
+        owner_id=owner.id, sku="JD-CHEAP", platform=Platform.jd,
+        title="京东便宜货", status=ProductStatus.active,
+        list_price=Decimal("30.00"), source_type=SourceType.manual,
+    )
+    taobao_exp = Product(
+        owner_id=owner.id, sku="TB-EXP", platform=Platform.taobao,
+        title="淘宝贵货", status=ProductStatus.active,
+        list_price=Decimal("299.00"), source_type=SourceType.manual,
+    )
+    for p in (taobao_cheap, jd_cheap, taobao_exp):
+        db.add(p)
+    db.commit()
+    result = payload_of(
+        tools_for(db, owner)["query_products"].invoke(
+            {"platform": "taobao", "max_price": 50.0}
+        )
+    )
+    skus = {item["sku"] for item in result["data"]["items"]}
+    assert skus == {"TB-CHEAP"}
+
+
+def test_query_products_price_schema_params(db: Session, owner: User) -> None:
+    """schema 中存在 min_price / max_price 参数且有说明。"""
+    schema = tools_for(db, owner)["query_products"].args_schema.model_json_schema()
+    for param in ("min_price", "max_price"):
+        assert param in schema["properties"], f"missing {param} in schema"
+        assert schema["properties"][param].get("description"), f"{param} lacks description"
+
+
+# --- 跨商品销售排名 -----------------------------------------------------------
+
+
+def _seed_ranked_sales(db: Session, owner: User) -> dict[str, str]:
+    """造三个带订单的商品：A 销售额最高，B 销量最多，C 无订单。
+
+    返回 sku -> product_id 映射，供断言使用。
+    """
+    from app.domains.sales.schemas import OrderImport, OrderItemImport
+    from app.domains.sales.service import import_orders
+
+    products = {
+        "A": make_product(db, owner, "RANK-A"),
+        "B": make_product(db, owner, "RANK-B"),
+        "C": make_product(db, owner, "RANK-C"),
+    }
+    ordered_at = datetime(2026, 11, 2, 8, 0, tzinfo=UTC)
+
+    def _order(order_no: str, sku: str, qty: int, unit_price: str) -> OrderImport:
+        return OrderImport(
+            order_no=order_no,
+            platform=Platform.taobao,
+            status="paid",
+            ordered_at=ordered_at,
+            total_amount=Decimal(str(qty * float(unit_price))),
+            items=[
+                OrderItemImport(
+                    product_sku=sku,
+                    quantity=qty,
+                    unit_price=Decimal(unit_price),
+                    line_amount=Decimal(str(qty * float(unit_price))),
+                )
+            ],
+        )
+
+    # A：1 单 3 件 × 100 = 300；B：3 单各 2 件 × 40 = 240、销量 6
+    for no, (sku, qty, price) in {
+        "O-RANK-A1": ("RANK-A", 3, "100.00"),
+        "O-RANK-B1": ("RANK-B", 2, "40.00"),
+        "O-RANK-B2": ("RANK-B", 2, "40.00"),
+        "O-RANK-B3": ("RANK-B", 2, "40.00"),
+    }.items():
+        report = import_orders(
+            session=db,
+            owner_id=owner.id,
+            orders=[_order(no, sku, qty, price)],
+        )
+        assert not report.rejected, f"order {no} rejected: {report.rejected}"
+
+    return {sku: str(p.id) for sku, p in products.items()}
+
+
+def test_rank_products_by_sales_top_revenue(db: Session, owner: User) -> None:
+    """按销售额 Top 排名：一次调用返回全商品排名，A 第一。"""
+    ids = _seed_ranked_sales(db, owner)
+    result = payload_of(
+        tools_for(db, owner)["rank_products_by_sales"].invoke(
+            {"date_from": "2026-11-01", "date_to": "2026-11-30"}
+        )
+    )
+    items = result["data"]["items"]
+    assert result["ok"] is True
+    assert result["source"] == "sales.rank"
+    ranked_skus = [i["sku"] for i in items]
+    assert ranked_skus[0] == "RANK-A"
+    assert "RANK-C" not in ranked_skus, "无销售商品不应出现在排名中"
+    assert items[0]["total_revenue"] == "300.00"
+    assert items[0]["total_units_sold"] == 3
+
+
+def test_rank_products_by_sales_top_units(db: Session, owner: User) -> None:
+    """按销量排序：B 销量 6 最高。"""
+    _seed_ranked_sales(db, owner)
+    result = payload_of(
+        tools_for(db, owner)["rank_products_by_sales"].invoke(
+            {
+                "date_from": "2026-11-01",
+                "date_to": "2026-11-30",
+                "sort_by": "units",
+            }
+        )
+    )
+    items = result["data"]["items"]
+    assert items[0]["sku"] == "RANK-B"
+    assert items[0]["total_units_sold"] == 6
+
+
+def test_rank_products_by_sales_empty_period_is_explicit(
+    db: Session, owner: User
+) -> None:
+    """无销售区间返回空列表和说明，不编造排名。"""
+    make_product(db, owner, "RANK-C")
+    result = payload_of(
+        tools_for(db, owner)["rank_products_by_sales"].invoke(
+            {"date_from": "2026-01-01", "date_to": "2026-01-31"}
+        )
+    )
+    assert result["data"]["items"] == []
+    assert result["notes"], "空排名必须带说明"
+
+
+def test_rank_products_by_sales_is_in_whitelist_and_schema(
+    db: Session, owner: User
+) -> None:
+    """工具在白名单中，schema 参数齐全，模型能发现。"""
+    from app.domains.analysis.agent_tools import ANALYSIS_TOOL_NAMES
+
+    assert "rank_products_by_sales" in ANALYSIS_TOOL_NAMES
+    schema = (
+        tools_for(db, owner)["rank_products_by_sales"]
+        .args_schema.model_json_schema()
+    )
+    for param in ("date_from", "date_to", "sort_by", "sort_order", "limit"):
+        assert param in schema["properties"], f"missing {param}"
+        assert schema["properties"][param].get("description"), f"{param} lacks description"
+    enum_values = set(schema["properties"]["sort_by"].get("enum", []))
+    assert enum_values == {"revenue", "units", "orders"}
 
 
 
