@@ -81,6 +81,16 @@
 | `backend/app/domains/analysis/computation_schemas.py` | 确定性计算契约：`SalesPeriodInput`（商品/店铺级、缺失值、演示标识）、`ChangeMetric`/`SalesChange`、`ConversionChange`、`PricePoint`/`PriceGapResult`、`AnomalyThresholds`/`AnomalyReport`、`ComputationError` | 电商 / 经营分析 | EC-033 | 2026-12-07 |
 | `backend/app/domains/analysis/computation_service.py` | 纯 Python 确定性计算（不读库、不联网）：销量变化、转化变化、价差、修正 z 分数异常检测、证据包组装；缺失不补 0、零基期不出无穷、阈值与覆盖率随结果回传 | 电商 / 经营分析 | EC-033 | 2026-12-07 |
 | `backend/tests/ecommerce/test_computation_service.py` | 确定性计算测试（34 个用例）：正常/零基期/缺失/币种不一致/小样本、表驱动与人工计算对照、价差边界与上限、异常断档/方向/重复日期/混合币种、证据包可追溯与序列化 | 电商 / 经营分析 | EC-033 | 2026-12-07 |
+| `backend/app/domains/analysis/knowledge_service.py` | 知识库检索门面：归属解析、分类过滤、注入包裹、空/失败三种语义分流、`retrieve_chunks_sync` 同步检索 | 电商 / 经营分析 | EC-034 | 2026-12-07 |
+| `backend/app/domains/analysis/knowledge_tools.py` | `search_business_knowledge` 知识库检索 LangChain Tool；复用 ToolCallGuard；白名单 `KNOWLEDGE_TOOL_NAMES` | 电商 / 经营分析 | EC-034 | 2026-12-07 |
+| `backend/tests/ecommerce/test_knowledge_tools.py` | 知识库工具测试（16 个用例）：分类约束、跨租户、引用定位、过期标记、注入包裹、空/失败语义 | 电商 / 经营分析 | EC-034 | 2026-12-07 |
+| `backend/app/models.py` | 末尾新增 `AnalysisConversation`（EC-035）：经营分析会话表，无 KB 外键；`AnalysisAgentRequest`/`AnalysisAgentAskResponse`/`AnalysisConversationPublic` Schema | 电商 / 经营分析 | EC-035 | 2026-12-07 |
+| `backend/app/alembic/versions/a1c7e3f9d5b2_add_analysis_conversation.py` | 新建 `analysis_conversation` 表，含 owner CASCADE 外键与索引，可逆（当前 head） | 电商数据 | EC-035 | 2026-12-07 |
+| `backend/app/services/conversation_service.py` | EC-035 新增 `build_analysis_thread_id`（`user:{uid}:analysis:{cid}`，与知识库 Agent `kb:` 命名空间隔离） | Agent / Checkpointer | EC-035 | 2026-12-07 |
+| `backend/app/domains/analysis/computation_tools.py` | EC-033 四个确定性计算函数的 LangChain 工具包装（无 DB）：`calculate_sales_change`、`calculate_conversion_change`、`calculate_price_gap`、`detect_sales_anomalies`；`COMPUTATION_TOOL_NAMES` 白名单 | 电商 / 经营分析 | EC-035 | 2026-12-07 |
+| `backend/app/domains/analysis/analysis_agent_service.py` | 经营分析 Agent Service：同步 Session + 单 run 共享 ToolCallGuard、13 工具（查询+计算+知识库）、recursion_limit=25、SSE 推送 ToolCallRecord、取消处理、Langfuse 追踪；`ALL_ANALYSIS_TOOL_NAMES` 合并白名单 | 电商 / 经营分析 | EC-035 | 2026-12-07 |
+| `backend/app/api/routes/analysis_agent.py` | 经营分析 Agent 路由：`POST /agent/analysis`（非流式）、`POST /agent/analysis/stream`（SSE）、会话创建与列表；owner_id 只来自认证上下文，同步 Session 按请求创建 | 电商 / 经营分析 | EC-035 | 2026-12-07 |
+| `backend/tests/ecommerce/test_analysis_agent_service.py` | 经营分析 Agent 专项测试（26 个用例）：白名单、guard 共享、计算工具正常/异常、越权、thread_id 格式与隔离、AnalysisConversation 字段、SSE 事件序列（打桩模型）、取消传播、静态只读性 | 电商 / 经营分析 | EC-035 | 2026-12-07 |
 | `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
 | `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |

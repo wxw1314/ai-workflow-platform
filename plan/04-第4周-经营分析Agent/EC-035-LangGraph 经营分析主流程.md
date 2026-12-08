@@ -68,9 +68,24 @@
 ## 12. 验收记录
 
 - 实际修改：
+  - `backend/app/domains/analysis/analysis_agent_service.py`（新增）：经营分析 Agent Service，复用 LangGraph ReAct 图 + ToolNode + Checkpointer + SSE，合并 13 工具（8 查询 + 4 计算 + 1 知识库），单 run 共享 ToolCallGuard，recursion_limit=25，取消处理与 Langfuse 追踪。
+  - `backend/app/domains/analysis/computation_tools.py`（新增）：EC-033 四个确定性计算函数的 LangChain 工具包装，无 DB 访问，结构化失败。
+  - `backend/app/api/routes/analysis_agent.py`（新增）：`POST /agent/analysis`、`POST /agent/analysis/stream`（SSE）、会话列表/创建路由；身份只来自认证上下文。
+  - `backend/app/models.py`：新增 `AnalysisConversation` 表与请求/响应 Schema。
+  - `backend/app/alembic/versions/a1c7e3f9d5b2_add_analysis_conversation.py`（新增迁移）：建 `analysis_conversation` 表，可逆，已执行。
+  - `backend/app/services/conversation_service.py`：新增 `build_analysis_thread_id`（`analysis:` 命名空间与知识库 Agent 隔离）。
+  - `backend/app/api/main.py`：注册 `analysis_agent` 路由。
+  - `backend/tests/ecommerce/test_analysis_agent_service.py`（新增）：26 项专项测试。
 - 测试结果：
+  - 专项测试 26 项通过（`python3 -m pytest tests/ecommerce/test_analysis_agent_service.py -q`）。
+  - 相关回归（agent_tools / knowledge_tools / computation / evidence / dependency_direction）111 项通过。
+  - 全量测试 809 项通过，0 失败（`python3 -m pytest tests -q`，23:56）。
+  - `ruff check` / `ruff format` 全部改动文件通过。
+  - 迁移 `b7d4e2f8c1a3 -> a1c7e3f9d5b2` 执行成功。
 - 未解决问题：
-- 验收结论：
+  - 前端 `frontend/src/client/` OpenAPI SDK 需按既定流程重新生成（新路由 + 新 schema）。
+  - 证据包（EvidenceBundle）组装未接入图节点，当前由模型在回答中引用证据；按计划「生成报告或说明证据不足」由文本承载。
+- 验收结论：待用户确认。
 
 ## 阶段拆分评估（执行前）
 
