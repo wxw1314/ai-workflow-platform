@@ -10,8 +10,8 @@ from datetime import UTC, datetime
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
-from app.models_ecommerce import Product, ProductStatus, SourceType
 from app.domains.products.schemas import ProductCreate, ProductUpdate
+from app.models_ecommerce import Product, ProductStatus, SourceType
 
 
 class DuplicateSKUError(Exception):
