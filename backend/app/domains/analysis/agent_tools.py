@@ -442,6 +442,10 @@ def build_analysis_tools(
             | None,
             Field(description="平台过滤；不传表示全部平台"),
         ] = None,
+        category: Annotated[
+            str,
+            Field(max_length=128, description="品类过滤，如「服装」；不传表示全部品类"),
+        ] = "",
         skip: Annotated[int, Field(ge=0, description="分页偏移，从 0 开始")] = 0,
         limit: Annotated[
             int,
@@ -452,11 +456,14 @@ def build_analysis_tools(
 
         返回商品 id、SKU、标题、平台、状态、标价和币种。
         查询销售、库存或竞品价差前，先用本工具取得商品 id。
+        支持按品类过滤：分析某个品类时先传 category 精确筛选，
+        避免逐页翻全量商品再在模型侧挑选。
         不返回其他账号的数据；total 为过滤后的总数，truncated=True 时需分页。
         """
         arguments = {
             "status": status,
             "platform": platform,
+            "category": category or None,
             "skip": skip,
             "limit": limit,
         }
@@ -469,6 +476,7 @@ def build_analysis_tools(
                 limit=limit,
                 status=ProductStatus(status) if status else None,
                 platform=Platform(platform) if platform else None,
+                category=category or None,
             )
             return _page_payload(page)
 

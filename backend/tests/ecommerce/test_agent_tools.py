@@ -66,13 +66,14 @@ def owner(two_owners) -> User:
     return two_owners[0]
 
 
-def make_product(db: Session, owner: User, sku: str = "SKU-1") -> Product:
+def make_product(db: Session, owner: User, sku: str = "SKU-1", category: str | None = None) -> Product:
     product = Product(
         owner_id=owner.id,
         sku=sku,
         platform=Platform.taobao,
         title=f"商品{sku}",
         status=ProductStatus.active,
+        category=category,
         source_type=SourceType.manual,
     )
     db.add(product)
@@ -218,7 +219,48 @@ def test_query_products_isolates_tenants(db: Session, two_owners) -> None:
     assert [item["sku"] for item in result["data"]["items"]] == ["B1"]
 
 
-def test_query_product_sales_returns_aggregate(db: Session, owner: User) -> None:
+def test_query_products_isolates_tenants(db: Session, two_owners) -> None:
+    """只返回当前账号的商品，其他账号数据不可见。"""
+    user_a, user_b = two_owners
+    make_product(db, user_a, "A1")
+    make_product(db, user_b, "B1")
+    result = payload_of(tools_for(db, user_b)["query_products"].invoke({}))
+    assert result["data"]["total"] == 1
+    assert [item["sku"] for item in result["data"]["items"]] == ["B1"]
+
+
+def test_query_products_category_filter(db: Session, owner: User) -> None:
+    """category 参数只返回该品类的商品，其他品类不可见。"""
+    make_product(db, owner, "CLOTHING-1", category="服装")
+    make_product(db, owner, "CLOTHING-2", category="服装")
+    make_product(db, owner, "FOOD-1", category="食品")
+    result = payload_of(
+        tools_for(db, owner)["query_products"].invoke({"category": "服装"})
+    )
+    assert result["data"]["total"] == 2
+    skus = {item["sku"] for item in result["data"]["items"]}
+    assert skus == {"CLOTHING-1", "CLOTHING-2"}
+
+
+def test_query_products_category_no_match_is_explicit(db: Session, owner: User) -> None:
+    """品类过滤无结果时返回空列表和说明，不报错。"""
+    make_product(db, owner, "FOOD-1", category="食品")
+    result = payload_of(
+        tools_for(db, owner)["query_products"].invoke({"category": "电子"})
+    )
+    assert result["data"]["total"] == 0
+    assert result["data"]["items"] == []
+    assert result["notes"], "空品类结果必须带说明"
+
+
+def test_query_products_category_in_schema(db: Session, owner: User) -> None:
+    """schema 中存在 category 参数，模型能发现并使用。"""
+    schema = tools_for(db, owner)["query_products"].args_schema.model_json_schema()
+    assert "category" in schema["properties"]
+    assert schema["properties"]["category"].get("description")
+
+
+
     """销售查询返回聚合值和业务日时段（UTC 半开区间）。"""
     product = make_product(db, owner)
     result = payload_of(

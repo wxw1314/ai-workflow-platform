@@ -218,6 +218,7 @@ def list_products(
     limit: int = DEFAULT_PAGE_LIMIT,
     status=None,
     platform: str | None = None,
+    category: str | None = None,
 ) -> QueryPage:
     """当前租户的商品列表；无匹配时返回空结果和说明。"""
     page = _page_params(skip, limit)
@@ -229,6 +230,7 @@ def list_products(
         limit=page.limit,
         status=status,
         platform=platform,
+        category=category,
     )
     return _page(
         source="products",

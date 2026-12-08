@@ -102,6 +102,7 @@ def make_product(
     sku: str = "SKU-1",
     status: ProductStatus = ProductStatus.active,
     platform: Platform = Platform.taobao,
+    category: str | None = None,
 ) -> Product:
     product = Product(
         owner_id=owner.id,
@@ -109,6 +110,7 @@ def make_product(
         platform=platform,
         title=f"商品{sku}",
         status=status,
+        category=category,
         source_type=SourceType.manual,
     )
     db.add(product)
@@ -308,6 +310,24 @@ def test_products_status_filter(db: Session, owner: User) -> None:
     result = list_products(db, ctx_for(owner), status=ProductStatus.archived)
     assert result.total == 1
     assert result.items[0].sku == "ARCHIVED"
+
+
+def test_products_category_filter(db: Session, owner: User) -> None:
+    make_product(db, owner, "CLOTHING-1", category="服装")
+    make_product(db, owner, "CLOTHING-2", category="服装")
+    make_product(db, owner, "FOOD-1", category="食品")
+    result = list_products(db, ctx_for(owner), category="服装")
+    assert result.total == 2
+    items_categories = {i.category for i in result.items}
+    assert items_categories == {"服装"}
+
+
+def test_products_category_filter_no_match_is_explicit(db: Session, owner: User) -> None:
+    make_product(db, owner, "FOOD-1", category="食品")
+    result = list_products(db, ctx_for(owner), category="电子")
+    assert result.total == 0
+    assert result.items == []
+    assert result.notes, "空品类过滤结果必须带说明"
 
 
 def test_product_detail_cross_tenant_is_not_found(db: Session, two_owners) -> None:

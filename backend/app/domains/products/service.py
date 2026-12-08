@@ -69,6 +69,7 @@ def get_products(
     limit: int = 20,
     status: ProductStatus | None = None,
     platform: str | None = None,
+    category: str | None = None,
 ) -> tuple[list[Product], int]:
     if limit > MAX_PAGE_LIMIT:
         limit = MAX_PAGE_LIMIT
@@ -83,6 +84,10 @@ def get_products(
     if platform is not None:
         stmt = stmt.where(Product.platform == platform)
         count_stmt = count_stmt.where(Product.platform == platform)
+
+    if category is not None:
+        stmt = stmt.where(Product.category == category)
+        count_stmt = count_stmt.where(Product.category == category)
 
     total = session.exec(count_stmt).one()
     products = session.exec(stmt.offset(skip).limit(limit)).all()
