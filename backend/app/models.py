@@ -423,5 +423,71 @@ class ConversationMessagePublic(SQLModel):
     content: str
 
 
+# --- EC-035 经营分析会话 -----------------------------------------------------
+
+
+class AnalysisConversationBase(SQLModel):
+    """经营分析会话基础字段；会话不绑定知识库，仅归属用户。"""
+
+    title: str = Field(default="新建分析", min_length=1, max_length=255)
+
+
+class AnalysisConversation(AnalysisConversationBase, table=True):
+    """用户与经营分析 Agent 之间的一段对话。
+
+    与知识库会话（Conversation）分开建表：经营分析不绑定知识库，
+    且 Checkpointer thread_id 命名空间独立，避免两种 Agent 混用历史。
+    """
+
+    __tablename__ = "analysis_conversation"
+
+    id: uuid.UUID = Field(
+        default_factory=uuid.uuid4,
+        primary_key=True,
+    )
+
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id",
+        nullable=False,
+        ondelete="CASCADE",
+        index=True,
+    )
+
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        nullable=False,
+    )
+
+    updated_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        nullable=False,
+    )
+
+
+class AnalysisConversationPublic(AnalysisConversationBase):
+    id: uuid.UUID
+    created_at: datetime
+    updated_at: datetime
+
+
+class AnalysisConversationsPublic(SQLModel):
+    data: list[AnalysisConversationPublic]
+    count: int
+
+
+class AnalysisAgentRequest(SQLModel):
+    """经营分析 Agent 请求：问题与所属分析会话。"""
+
+    query: str = Field(min_length=1, max_length=2000)
+    session_id: uuid.UUID
+
+
+class AnalysisAgentAskResponse(SQLModel):
+    """经营分析 Agent 非流式响应：结论、证据引用与工具调用摘要。"""
+
+    answer: str
+    tool_calls: list[dict] = Field(default_factory=list)
+
+
 # 电商领域模型（EC-003）注册到同一 Metadata，供 Alembic autogenerate 识别
 import app.models_ecommerce  # noqa: E402,F401
