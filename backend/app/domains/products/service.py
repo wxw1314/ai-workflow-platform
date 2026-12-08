@@ -6,6 +6,7 @@ Router 负责 HTTP 边界；Service 不依赖 FastAPI。
 
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
@@ -70,6 +71,8 @@ def get_products(
     status: ProductStatus | None = None,
     platform: str | None = None,
     category: str | None = None,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
 ) -> tuple[list[Product], int]:
     if limit > MAX_PAGE_LIMIT:
         limit = MAX_PAGE_LIMIT
@@ -88,6 +91,14 @@ def get_products(
     if category is not None:
         stmt = stmt.where(Product.category == category)
         count_stmt = count_stmt.where(Product.category == category)
+
+    if min_price is not None:
+        stmt = stmt.where(Product.list_price >= min_price)
+        count_stmt = count_stmt.where(Product.list_price >= min_price)
+
+    if max_price is not None:
+        stmt = stmt.where(Product.list_price <= max_price)
+        count_stmt = count_stmt.where(Product.list_price <= max_price)
 
     total = session.exec(count_stmt).one()
     products = session.exec(stmt.offset(skip).limit(limit)).all()

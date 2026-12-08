@@ -7,6 +7,7 @@ Agent 与 API 共用的只读门面：统一身份上下文、时间范围、分
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
@@ -219,6 +220,8 @@ def list_products(
     status=None,
     platform: str | None = None,
     category: str | None = None,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
 ) -> QueryPage:
     """当前租户的商品列表；无匹配时返回空结果和说明。"""
     page = _page_params(skip, limit)
@@ -231,6 +234,8 @@ def list_products(
         status=status,
         platform=platform,
         category=category,
+        min_price=min_price,
+        max_price=max_price,
     )
     return _page(
         source="products",
