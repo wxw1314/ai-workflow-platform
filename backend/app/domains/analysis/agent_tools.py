@@ -21,6 +21,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from langchain_core.tools import BaseTool, tool
@@ -446,6 +447,14 @@ def build_analysis_tools(
             str,
             Field(max_length=128, description="品类过滤，如「服装」；不传表示全部品类"),
         ] = "",
+        min_price: Annotated[
+            float,
+            Field(ge=0, description="标价下限（含），单位与商品币种一致；不传表示无下限"),
+        ] = -1,
+        max_price: Annotated[
+            float,
+            Field(ge=0, description="标价上限（含），单位与商品币种一致；不传表示无上限"),
+        ] = -1,
         skip: Annotated[int, Field(ge=0, description="分页偏移，从 0 开始")] = 0,
         limit: Annotated[
             int,
@@ -458,12 +467,16 @@ def build_analysis_tools(
         查询销售、库存或竞品价差前，先用本工具取得商品 id。
         支持按品类过滤：分析某个品类时先传 category 精确筛选，
         避免逐页翻全量商品再在模型侧挑选。
+        支持按标价过滤：min_price/max_price 均含边界值，
+        list_price 为 null 的商品不参与价格过滤。
         不返回其他账号的数据；total 为过滤后的总数，truncated=True 时需分页。
         """
         arguments = {
             "status": status,
             "platform": platform,
             "category": category or None,
+            "min_price": min_price if min_price >= 0 else None,
+            "max_price": max_price if max_price >= 0 else None,
             "skip": skip,
             "limit": limit,
         }
@@ -477,6 +490,8 @@ def build_analysis_tools(
                 status=ProductStatus(status) if status else None,
                 platform=Platform(platform) if platform else None,
                 category=category or None,
+                min_price=Decimal(str(min_price)) if min_price >= 0 else None,
+                max_price=Decimal(str(max_price)) if max_price >= 0 else None,
             )
             return _page_payload(page)
 
@@ -871,6 +886,57 @@ def build_analysis_tools(
 
         return guard.invoke("compare_competitor_prices", arguments, operation)
 
+    # --- 跨商品销售排名 ---------------------------------------------------------
+
+    @tool
+    def rank_products_by_sales(
+        date_from: Annotated[
+            date, Field(description="起始日期，YYYY-MM-DD（业务时区）")
+        ],
+        date_to: Annotated[date, Field(description="结束日期，YYYY-MM-DD（业务时区）")],
+        sort_by: Annotated[
+            Literal["revenue", "units", "orders"],
+            Field(description="排序指标：revenue 销售额 / units 销量 / orders 订单数"),
+        ] = "revenue",
+        sort_order: Annotated[
+            Literal["desc", "asc"],
+            Field(description="desc 为 Top 排名，asc 为 Bottom 排名"),
+        ] = "desc",
+        limit: Annotated[
+            int,
+            Field(ge=1, le=MAX_TOOL_LIMIT, description=f"返回条数，1-{MAX_TOOL_LIMIT}"),
+        ] = DEFAULT_TOOL_LIMIT,
+    ) -> str:
+        """跨商品销售排名（只读，一次调用覆盖全部商品，无需逐个商品查询）。
+
+        回答「最近 N 天销售最好/最差的商品」「哪个商品销量最高」这类问题时，
+        必须用本工具，而不是逐个商品调用 query_product_sales。
+        返回每个商品的 product_id、SKU、标题、平台、币种、总销售额、
+        总销量和订单数；排序键和方向由参数指定。
+        无销售数据时返回空列表和说明，不编造排名。
+        """
+        arguments = {
+            "date_from": date_from,
+            "date_to": date_to,
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+            "limit": limit,
+        }
+
+        def operation() -> dict[str, Any]:
+            page = query_service.product_rank(
+                session,
+                context,
+                date_from=date_from,
+                date_to=date_to,
+                sort_by=sort_by,
+                sort_order=sort_order,
+                limit=limit,
+            )
+            return _page_payload(page)
+
+        return guard.invoke("rank_products_by_sales", arguments, operation)
+
     return [
         query_products,
         query_product_sales,
@@ -880,6 +946,7 @@ def build_analysis_tools(
         query_competitors,
         query_competitor_snapshots,
         compare_competitor_prices,
+        rank_products_by_sales,
     ]
 
 
@@ -893,4 +960,5 @@ ANALYSIS_TOOL_NAMES: tuple[str, ...] = (
     "query_competitors",
     "query_competitor_snapshots",
     "compare_competitor_prices",
+    "rank_products_by_sales",
 )
