@@ -4,7 +4,7 @@
 - **所属阶段：** 第4周
 - **优先级：** P1
 - **依赖：** EC-030, EC-035
-- **状态：** 未开始
+- **状态：** 已完成（2026-12-08 验收）
 
 ## 1. 目标与用户价值
 
@@ -65,10 +65,10 @@ SSE 需鉴权和 ownership；限制事件大小；不输出密钥或完整敏感
 
 ## 12. 验收记录
 
-- 实际修改：
-- 测试结果：
-- 未解决问题：
-- 验收结论：
+- 实际修改：新建 `backend/app/domains/analysis/report_schemas.py`、`frontend/src/routes/_layout/analysis.tsx` 及三个测试文件；修改 `analysis_agent_service.py`（报告解析 + `report` 事件 + 系统提示）、`analysis_agent.py`（DELETE 会话、GET 历史消息）、`agent_tools.py`（时间预算语义）、前端 SDK/路由/侧边栏。无新增迁移。
+- 测试结果：六个相关测试文件合并 **133 passed**；`ruff check` 与 `npx tsc --noEmit` 通过；真实 LLM 联调两次 PASS（空数据 / 120 件 demo 商品），事件序列 `start > tool_start > tool_end > token×N > report > done`。
+- 未解决问题：`evidence_bundle` 恒为 null（占位 evidence_id 不指向真实 bundle）；缺少跨商品销售排名工具，排名类问题只能输出 partial 报告；Langfuse span 偶发导出超时（已核实配置与凭据正常，旁路不影响结果）。
+- 验收结论：2026-12-08 用户确认验收，归档为 [EC-036 完成总结](../../completed/04-第4周-经营分析Agent/EC-036-完成总结.md)。
 
 ## 阶段拆分评估（执行前）
 
