@@ -399,16 +399,43 @@ def test_call_limit_rejects_after_budget() -> None:
     assert guard.records[-1].status == "rejected"
 
 
-def test_time_budget_rejects_slow_run() -> None:
-    """累计执行时长超出预算后拒绝继续查询，避免整轮分析被拖死。"""
+def test_time_budget_rejects_slow_tool_execution() -> None:
+    """工具实际执行累计超预算后拒绝继续查询，避免整轮分析被拖死。
+
+    预算只计算工具执行耗时，不包含两次调用之间的模型推理空闲时间。
+    """
+    now = [0.0]
+
+    def slow_operation() -> dict:
+        now[0] += 2.0  # 本次工具执行耗时 2 秒
+        return {"source": "products"}
+
+    guard = ToolCallGuard(max_seconds=1.0, clock=lambda: now[0])
+    # 预算在调用前检查：第一次允许执行，累计 2 秒；第二次被拒绝。
+    first = payload_of(guard.invoke("query_products", {"a": 1}, slow_operation))
+    second = payload_of(guard.invoke("query_products", {"a": 2}, slow_operation))
+
+    assert first["ok"] is True
+    assert second["ok"] is False
+    assert second["error"]["code"] == "tool_time_budget"
+
+
+def test_llm_idle_time_does_not_consume_tool_budget() -> None:
+    """模型推理的空闲时间不计入工具执行预算。
+
+    回归：此前预算按 guard 创建后的墙钟计时，慢模型每轮推理耗掉 30 秒，
+    导致后续所有工具调用被误判为超预算而拒绝。
+    """
     now = [0.0]
     guard = ToolCallGuard(max_seconds=1.0, clock=lambda: now[0])
-    now[0] = 2.0
+
+    # 模拟模型思考 60 秒（时钟推进，但没有工具在执行）
+    now[0] = 60.0
+
     result = payload_of(
         guard.invoke("query_products", {}, lambda: {"source": "products"})
     )
-    assert result["ok"] is False
-    assert result["error"]["code"] == "tool_time_budget"
+    assert result["ok"] is True, "工具执行本身很快，不应因模型空闲时间被拒绝"
 
 
 def test_repeated_call_reuses_cached_result() -> None:

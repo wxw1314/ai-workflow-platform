@@ -201,6 +201,8 @@ class ToolCallGuard:
         self.max_result_chars = max_result_chars
         self._clock = clock
         self._started = clock()
+        # 只累计工具实际执行耗时，不包含两次调用之间的模型推理空闲时间。
+        self._executed_seconds = 0.0
         self._cache: dict[str, str] = {}
         self._repeats: dict[str, int] = {}
         self.records: list[ToolCallRecord] = []
@@ -210,7 +212,13 @@ class ToolCallGuard:
         return len(self.records)
 
     @property
+    def executed_seconds(self) -> float:
+        """工具累计执行时长（秒），不含模型推理等待时间。"""
+        return self._executed_seconds
+
+    @property
     def elapsed_seconds(self) -> float:
+        """从守卫创建至今的墙钟时间，仅用于观测日志，不参与预算。"""
         return self._clock() - self._started
 
     def _reject(
@@ -256,7 +264,7 @@ class ToolCallGuard:
                 f"已达到本次分析的工具调用上限（{self.max_calls} 次），"
                 "请基于已有结果总结，不要继续调用工具。",
             )
-        if self.elapsed_seconds > self.max_seconds:
+        if self.executed_seconds > self.max_seconds:
             return self._reject(
                 tool_name,
                 arguments,
@@ -310,6 +318,8 @@ class ToolCallGuard:
             status, code = "error", "internal_error"
 
         duration_ms = int((self._clock() - started) * 1000)
+        # 只把本次工具实际执行耗时计入预算；重复调用和拒绝不累加。
+        self._executed_seconds += duration_ms / 1000.0
 
         if status == "ok":
             payload = {

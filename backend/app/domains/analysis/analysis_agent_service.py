@@ -46,6 +46,9 @@ from app.domains.analysis.knowledge_tools import (
     build_knowledge_tools,
 )
 from app.domains.analysis.query_schemas import QueryContext
+from app.domains.analysis.report_schemas import (
+    AnalysisReport,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +111,30 @@ _SYSTEM_PROMPT = """
 - 数据缺失或不可计算时，明确说明哪项指标缺失、原因是什么。
 - 不要用 0 替代缺失值，不要用猜测填补空缺，不要给出无数据支撑的结论。
 - 工具调用次数或时长达到上限后，基于已有结果给出部分结论，并说明未覆盖的分析范围。
+
+## 输出格式（必须遵守）
+分析完成后，你的最终回答必须是一个 JSON 对象（不要加 markdown 围栏，不要附加其他文本），结构如下：
+{
+  "query": "<用户的问题>",
+  "status": "complete 或 partial 或 degraded",
+  "conclusion": "<核心结论，一到三句话>",
+  "metrics": [
+    {"name": "<指标名>", "label": "<中文名，可选>", "value": "<数值字符串>",
+      "unit": "money 或 units 或其他", "currency": "CNY（unit 为 money 时必填）",
+      "evidence_id": null}
+  ],
+  "sections": [
+    {"kind": "conclusion 或 inference 或 recommendation 或 limitation",
+      "text": "<段落文本>",
+      "evidence_ids": ["<证据 ID，inference 必填>"]}
+  ],
+  "evidence_bundle": null
+}
+规则：
+- conclusion 段落放核心结论；inference（推断）必须基于工具返回的数据，evidence_ids 可填 ev-1 这类引用标识。
+- 无法完整分析时 status 用 partial，并在 sections 中加一个 kind=limitation 的段落说明原因。
+- evidence_bundle 当前填 null，由系统层处理。
+- 只能输出能解析为 JSON 的最终回答；JSON 之外不要输出任何文字。
 """
 
 
@@ -207,6 +234,94 @@ def _trim_history(
     )
 
     return valid
+
+
+def _strip_fences(text: str) -> str:
+    """剥离 markdown 代码围栏（```json ... ```）。"""
+    if "```" not in text:
+        return text
+    lines = [ln for ln in text.splitlines() if not ln.strip().startswith("```")]
+    return "\n".join(lines).strip()
+
+
+def _extract_balanced_json(text: str) -> list[str]:
+    """从任意文本中提取所有括号平衡的 {...} 片段。
+
+    识别字符串内的花括号（含转义），避免值里出现 '{' / '}' 时截断。
+    """
+    candidates: list[str] = []
+    length = len(text)
+    index = 0
+    while index < length:
+        if text[index] != "{":
+            index += 1
+            continue
+        depth = 0
+        in_string = False
+        escaped = False
+        end: int | None = None
+        for pos in range(index, length):
+            char = text[pos]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif char == "\\":
+                    escaped = True
+                elif char == '"':
+                    in_string = False
+            elif char == '"':
+                in_string = True
+            elif char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    end = pos
+                    break
+        if end is None:
+            break
+        candidates.append(text[index : end + 1])
+        index = end + 1
+    return candidates
+
+
+def _try_parse_report(answer: str) -> AnalysisReport | None:
+    """尝试把模型回答解析为结构化报告；失败返回 None（降级为文本）。
+
+    模型在 ReAct 多轮里会把过程叙述与最终 JSON 拼在同一条消息，
+    也可能用 ```json 围栏包裹。这里依次尝试：整段、剥离围栏、
+    提取括号平衡片段，并从末尾候选开始（最终报告通常在最后），
+    用 schema 校验选出第一个合法报告。任何异常都降级，不阻塞流。
+    """
+    text = answer.strip()
+    if not text:
+        return None
+
+    raw_candidates: list[str] = [text]
+    stripped = _strip_fences(text)
+    if stripped and stripped != text:
+        raw_candidates.append(stripped)
+    raw_candidates.extend(_extract_balanced_json(text))
+    if stripped and stripped != text:
+        raw_candidates.extend(_extract_balanced_json(stripped))
+
+    # 去重（保留首次出现顺序），再从末尾开始尝试。
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for candidate in raw_candidates:
+        candidate = candidate.strip()
+        if candidate and candidate not in seen:
+            seen.add(candidate)
+            ordered.append(candidate)
+
+    for candidate in reversed(ordered):
+        try:
+            return AnalysisReport.model_validate_json(candidate)
+        except Exception:
+            continue
+
+    logger.info("analysis report parse failed — degrading to plain answer")
+    return None
 
 
 class AnalysisAgentService:
@@ -442,10 +557,31 @@ class AnalysisAgentService:
 
             await producer
 
+            final_answer = "".join(answer_parts)
+            report = _try_parse_report(final_answer)
+
+            structured = report is not None
+            if report is not None and report.is_within_size_limit():
+                yield {
+                    "event": "report",
+                    "data": {
+                        "report": report.model_dump(mode="json"),
+                        "status": report.status,
+                    },
+                }
+            elif report is not None:
+                # 报告超限：降级为文本，结构化数据不进 SSE
+                logger.warning(
+                    "analysis report exceeds size limit: %d chars",
+                    report.serialized_size(),
+                )
+                structured = False
+
             yield {
                 "event": "done",
                 "data": {
-                    "answer": "".join(answer_parts),
+                    "answer": final_answer,
+                    "structured": structured,
                     "tool_calls": [
                         {
                             "tool": r.tool,

@@ -17,6 +17,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from langchain_core.messages import AIMessage, HumanMessage
 from sqlmodel import Session, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -24,7 +25,10 @@ from app import models
 from app.api.deps import AsyncSessionDep, CurrentUserAsync
 from app.core.db import engine
 from app.core.rate_limit import enforce_agent_rate_limit
-from app.domains.analysis.analysis_agent_service import analysis_agent_service
+from app.domains.analysis.analysis_agent_service import (
+    _try_parse_report,
+    analysis_agent_service,
+)
 from app.models import (
     AnalysisAgentAskResponse,
     AnalysisAgentRequest,
@@ -40,6 +44,32 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["analysis-agent"])
 
 
+def extract_analysis_messages(messages: list) -> list[dict]:
+    """把 Checkpointer 里的 LangChain 消息转为前端可渲染的历史消息。
+
+    - 只保留用户消息和不带 tool_calls 的最终 AI 回复；工具调用中间消息跳过。
+    - 最终 AI 回复若可解析为结构化报告，附带 report 字段，否则 report=None。
+    """
+    result: list[dict] = []
+    for message in messages:
+        if isinstance(message, HumanMessage):
+            result.append({"type": "human", "content": message.text})
+        elif isinstance(message, AIMessage):
+            if message.tool_calls:
+                continue
+            content = message.text or ""
+            report = _try_parse_report(content) if content else None
+            result.append(
+                {
+                    "type": "ai",
+                    "content": content,
+                    "report": report.model_dump(mode="json") if report else None,
+                    "structured": report is not None,
+                }
+            )
+    return result
+
+
 async def _get_analysis_conversation(
     *,
     session: AsyncSession,
@@ -47,10 +77,12 @@ async def _get_analysis_conversation(
     current_user,
 ):
     """校验分析会话归属；不存在或不属于当前用户时 404。"""
-    conversation = await session.exec(
-        select(AnalysisConversation).where(
-            AnalysisConversation.id == conversation_id,
-            AnalysisConversation.owner_id == current_user.id,
+    conversation = (
+        await session.exec(
+            select(AnalysisConversation).where(
+                AnalysisConversation.id == conversation_id,
+                AnalysisConversation.owner_id == current_user.id,
+            )
         )
     ).first()
     if conversation is None:
@@ -228,3 +260,64 @@ async def create_analysis_conversation(
     await session.commit()
     await session.refresh(conversation)
     return AnalysisConversationPublic.model_validate(conversation, from_attributes=True)
+
+
+@router.delete(
+    "/agent/analysis/conversations/{conversation_id}",
+    status_code=204,
+)
+async def delete_analysis_conversation(
+    *,
+    session: AsyncSessionDep,
+    current_user: CurrentUserAsync,
+    conversation_id: UUID,
+):
+    """删除分析会话；归属校验，不属于当前用户时 404。"""
+    conversation = await _get_analysis_conversation(
+        session=session,
+        conversation_id=conversation_id,
+        current_user=current_user,
+    )
+    await session.delete(conversation)
+    await session.commit()
+
+
+@router.get("/agent/analysis/conversations/{conversation_id}/messages")
+async def read_analysis_conversation_messages(
+    *,
+    request: Request,
+    session: AsyncSessionDep,
+    current_user: CurrentUserAsync,
+    conversation_id: UUID,
+):
+    """读取分析会话的完整历史消息（来自 Checkpointer）。
+
+    会话归属校验后，按与 Agent 相同的 thread_id 读取最新 checkpoint；
+    没有历史时返回空列表。最终 AI 回复若为结构化报告会附带 report 字段，
+    供前端重连或切换会话时还原报告卡片。
+    """
+    conversation = await _get_analysis_conversation(
+        session=session,
+        conversation_id=conversation_id,
+        current_user=current_user,
+    )
+
+    checkpointer = getattr(request.app.state, "checkpointer", None)
+    if checkpointer is None:
+        raise HTTPException(status_code=503, detail="Checkpointer is not available")
+
+    thread_id = build_analysis_thread_id(
+        owner_id=current_user.id,
+        conversation_id=conversation.id,
+    )
+    config = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+
+    checkpoint_tuple = await checkpointer.aget_tuple(config)
+    if checkpoint_tuple is None:
+        return {"data": [], "count": 0}
+
+    raw_messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get(
+        "messages", []
+    )
+    data = extract_analysis_messages(raw_messages)
+    return {"data": data, "count": len(data)}
