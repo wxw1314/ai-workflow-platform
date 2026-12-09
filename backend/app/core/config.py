@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     RATE_LIMIT_PASSWORD_RECOVERY_PER_MINUTE: int = 5
     RATE_LIMIT_AGENT_PER_MINUTE: int = 30
 
+    # EC-041 审批：默认有效期与上限；请求人自批默认禁止，开启时强制写审计
+    APPROVAL_REQUEST_TTL_HOURS: int = 72
+    APPROVAL_MAX_TTL_HOURS: int = 24 * 30
+    APPROVAL_ALLOW_SELF_APPROVAL: bool = False
+
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
     DATABASE_URL: PostgresDsn

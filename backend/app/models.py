@@ -17,6 +17,10 @@ class UserBase(SQLModel):
     email: EmailStr = Field(unique=True, index=True, max_length=255)
     is_active: bool = True
     is_superuser: bool = False
+    # EC-041：审批人角色。owner_id 等于用户本人，同租户内没有第二个用户，
+    # 因此「请求人 ≠ 审批人」只能靠平台级角色实现；仅超级管理员可通过
+    # PATCH /users/{id} 授予，UserUpdateMe 不暴露该字段。
+    is_approver: bool = False
     full_name: str | None = Field(default=None, max_length=255)
 
 
@@ -36,6 +40,8 @@ class UserUpdate(SQLModel):
     email: EmailStr | None = Field(default=None, max_length=255)
     is_active: bool | None = None
     is_superuser: bool | None = None
+    # EC-041：审批人角色只能由超级管理员通过 PATCH /users/{id} 授予
+    is_approver: bool | None = None
     full_name: str | None = Field(default=None, max_length=255)
     password: str | None = Field(default=None, min_length=8, max_length=128)
 
