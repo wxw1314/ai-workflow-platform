@@ -117,3 +117,12 @@ def enforce_agent_rate_limit(user_id: str) -> None:
         settings.RATE_LIMIT_AGENT_PER_MINUTE,
         user_id,
     )
+
+
+def enforce_execution_rate_limit(user_id: str) -> None:
+    """EC-042 受控执行限流：按用户，防止重复点击或脚本刷外部平台。"""
+    _enforce(
+        "approval-execution",
+        settings.EXECUTION_RATE_LIMIT_PER_MINUTE,
+        user_id,
+    )

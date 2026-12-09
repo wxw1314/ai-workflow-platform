@@ -153,9 +153,10 @@ def test_non_approver_cannot_approve(
     assert response.status_code == 403
 
 
-def test_requester_cannot_approve_own_request(
+def test_requester_can_approve_own_request(
     client: TestClient, requester: User, db: Session
 ) -> None:
+    """管理者兼任审批人：自批默认允许，但 audit 必须标 self_approved。"""
     requester.is_approver = True
     db.add(requester)
     db.commit()
@@ -165,8 +166,17 @@ def test_requester_cannot_approve_own_request(
     response = client.post(
         f"{API}/approvals/requests/{data['id']}/approve",
         headers=_headers(client, requester.email),
+        json={"reason": "本人处理"},
     )
-    assert response.status_code == 403
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "approved"
+
+    actions = client.get(
+        f"{API}/approvals/requests/{data['id']}/actions",
+        headers=_headers(client, requester.email),
+    ).json()["data"]
+    assert actions[-1]["kind"] == "approve"
+    assert actions[-1]["self_approved"] is True
 
 
 def test_reject_requires_reason(

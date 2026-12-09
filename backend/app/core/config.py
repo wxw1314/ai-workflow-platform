@@ -53,10 +53,17 @@ class Settings(BaseSettings):
     RATE_LIMIT_PASSWORD_RECOVERY_PER_MINUTE: int = 5
     RATE_LIMIT_AGENT_PER_MINUTE: int = 30
 
-    # EC-041 审批：默认有效期与上限；请求人自批默认禁止，开启时强制写审计
+    # EC-041 审批：默认有效期与上限。
+    # 本部署由管理者兼任审批人，用户 2026-12-09 确认允许本人自批；
+    # 自批仍强制写审计（approval_actions.self_approved=true）。
     APPROVAL_REQUEST_TTL_HOURS: int = 72
     APPROVAL_MAX_TTL_HOURS: int = 24 * 30
-    APPROVAL_ALLOW_SELF_APPROVAL: bool = False
+    APPROVAL_ALLOW_SELF_APPROVAL: bool = True
+
+    # EC-042 受控执行：默认只启用 Demo Adapter，真实平台适配器需单独配置与验收
+    EXECUTION_ADAPTER: str = "demo"
+    EXECUTION_TIMEOUT_SECONDS: float = 10.0
+    EXECUTION_RATE_LIMIT_PER_MINUTE: int = 10
 
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None

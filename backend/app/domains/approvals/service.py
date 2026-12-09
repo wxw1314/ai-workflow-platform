@@ -433,6 +433,19 @@ def reject_request(
     )
 
 
+def revalidate_for_execution(
+    *, session: Session, request: ApprovalRequest
+) -> ApprovalRequest:
+    """EC-042 执行前的统一复检：过期先落库为 expired，hash 不一致直接拒绝。
+
+    必须在读取目标对象之前调用——目标校验依赖 payload，被篡改的 payload
+    应先被 hash 拦下，而不是拿篡改后的内容去比价。
+    """
+    request = _expire_if_due(session=session, request=request)
+    ensure_request_integrity(request)
+    return request
+
+
 def begin_execution(
     *,
     session: Session,
@@ -443,10 +456,9 @@ def begin_execution(
 
     本函数不执行外部写；它只把 approved 变成 executing，防止同一审批被执行两次。
     """
-    request = _expire_if_due(session=session, request=request)
+    request = revalidate_for_execution(session=session, request=request)
     if request.status != ApprovalStatus.approved:
         raise ApprovalStateError(request.status, ApprovalStatus.executing)
-    ensure_request_integrity(request)
 
     return _transition(
         session=session,

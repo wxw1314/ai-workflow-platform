@@ -269,15 +269,36 @@ def test_non_approver_cannot_approve(
         approve_request(session=db, viewer=stranger, request_id=request.id)
 
 
-def test_self_approval_forbidden_by_default(
+def test_self_approval_allowed_by_default(
     db: Session, requester: User
 ) -> None:
-    # 给请求人审批人角色，仍然不能自批
+    """本部署由管理者兼任审批人，默认允许自批，但必须留审计标记。"""
     requester.is_approver = True
     db.add(requester)
     db.commit()
     db.refresh(requester)
 
+    request = _submit(db, requester)
+    approved = approve_request(session=db, viewer=requester, request_id=request.id)
+
+    assert approved.status == ApprovalStatus.approved
+    assert approved.approver_id == requester.id
+    actions = list_approval_actions(
+        session=db, viewer=requester, request_id=request.id
+    )
+    assert actions[-1].kind == ApprovalActionKind.approve
+    assert actions[-1].self_approved is True
+
+
+def test_self_approval_forbidden_when_disabled(
+    db: Session, requester: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    requester.is_approver = True
+    db.add(requester)
+    db.commit()
+    db.refresh(requester)
+
+    monkeypatch.setattr(settings, "APPROVAL_ALLOW_SELF_APPROVAL", False)
     request = _submit(db, requester)
     with pytest.raises(ApprovalSelfApprovalError):
         approve_request(session=db, viewer=requester, request_id=request.id)

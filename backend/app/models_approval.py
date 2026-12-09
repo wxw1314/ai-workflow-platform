@@ -58,6 +58,19 @@ class ApprovalActionKind(StrEnum):
     fail = "fail"
 
 
+class ExecutionStatus(StrEnum):
+    """执行记录状态（action_executions.status）。
+
+    unknown 表示第三方结果不确定（超时/连接中断），必须先查询再决定，
+    不允许自动重新提交；审批状态此时停在 executing。
+    """
+
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+    unknown = "unknown"
+
+
 class ApprovalBase(SQLModel):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     owner_id: uuid.UUID = Field(
@@ -247,3 +260,65 @@ class ApprovalAction(ApprovalBase, table=True):
         nullable=False,
         sa_column_kwargs={"server_default": sa.text("false")},
     )
+
+
+class ActionExecution(ApprovalBase, table=True):
+    """受控执行记录（EC-042）。
+
+    与审批记录分开持久化：审批通过 ≠ 执行完成。
+    `(owner_id, idempotency_key)` 唯一，保证同一幂等键不会被执行两次。
+    """
+
+    __tablename__ = "action_executions"
+    __table_args__ = (
+        sa.ForeignKeyConstraint(
+            ["request_id", "owner_id"],
+            ["approval_requests.id", "approval_requests.owner_id"],
+            ondelete="CASCADE",
+            name="fk_action_executions_request_owner",
+        ),
+        sa.UniqueConstraint(
+            "owner_id", "idempotency_key", name="uq_action_executions_owner_idempotency"
+        ),
+        sa.CheckConstraint(
+            "status IN ('running', 'succeeded', 'failed', 'unknown')",
+            name="ck_action_executions_status",
+        ),
+        sa.CheckConstraint("attempt >= 1", name="ck_action_executions_attempt_positive"),
+        sa.CheckConstraint(
+            "finished_at IS NULL OR finished_at >= started_at",
+            name="ck_action_executions_finish_after_start",
+        ),
+        sa.CheckConstraint(
+            "status = 'running' OR finished_at IS NOT NULL",
+            name="ck_action_executions_finished_when_settled",
+        ),
+        sa.Index(
+            "ix_action_executions_request_created", "request_id", "created_at"
+        ),
+        sa.Index("ix_action_executions_owner_status", "owner_id", "status"),
+    )
+
+    request_id: uuid.UUID = Field(nullable=False, index=True)
+    idempotency_key: str = Field(max_length=128, nullable=False)
+    adapter_key: str = Field(max_length=32, nullable=False)
+    status: ExecutionStatus = Field(
+        sa_column=enum_column(
+            ExecutionStatus,
+            "ck_action_executions_status",
+            ExecutionStatus.running,
+        )
+    )
+    attempt: int = Field(default=1, nullable=False)
+    external_ref: str | None = Field(default=None, max_length=128)
+    # 提交给 Adapter 的参数摘要与返回摘要，均为规范化 JSON
+    request_summary: dict[str, Any] = Field(
+        sa_column=sa.Column(JSONB, nullable=False)
+    )
+    response_summary: dict[str, Any] | None = Field(
+        default=None, sa_column=sa.Column(JSONB, nullable=True)
+    )
+    error_code: str | None = Field(default=None, max_length=64)
+    error_message: str | None = Field(default=None, max_length=500)
+    started_at: datetime = Field(nullable=False)
+    finished_at: datetime | None = Field(default=None)

@@ -1,10 +1,14 @@
 """EC-041 审批请求 API：创建、查询、批准、拒绝与审计链。
 
+EC-042 追加：受控执行（execute）与执行记录查询。
+
 错误语义：
 - 404：请求不存在，或普通用户查看他人请求（统一按不存在处理）。
 - 403：没有审批人角色；或请求人自批（未开启例外）。
-- 409：非法状态转换、已过期、并发冲突、payload 与 hash 不一致。
-- 422：请求体非法（动作/目标不配对、payload 含 float 或超限、拒绝原因为空）。
+- 409：非法状态转换、已过期、并发冲突、payload 与 hash 不一致、目标已漂移。
+- 422：请求体非法（动作/目标不配对、payload 含 float 或超限、拒绝原因为空、
+  执行参数越界或 Adapter 不支持）。
+- 429：执行接口按用户限流。
 """
 
 import uuid
@@ -14,7 +18,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.api.deps import CurrentUser, SessionDep
 from app.core.config import settings
-from app.domains.approvals import service
+from app.core.rate_limit import enforce_execution_rate_limit
+from app.domains.approvals import execution_service, service
+from app.domains.approvals.execution_schemas import (
+    ExecutionAdapterUnavailableError,
+    ExecutionConflictError,
+    ExecutionCreate,
+    ExecutionPublic,
+    ExecutionsPublic,
+    ExecutionTargetChangedError,
+    ExecutionValidationError,
+)
 from app.domains.approvals.schemas import (
     MAX_PAGE_LIMIT,
     ApprovalActionPublic,
@@ -81,14 +95,27 @@ def _to_http(exc: Exception) -> HTTPException:
             ApprovalExpiredError,
             ApprovalConflictError,
             ApprovalIntegrityError,
+            # EC-042：目标对象在审批后被改动/删除，审批内容不再成立
+            ExecutionTargetChangedError,
+            ExecutionConflictError,
         ),
     ):
         return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
-    if isinstance(exc, ApprovalValidationError):
+    if isinstance(
+        exc, (ApprovalValidationError, ExecutionValidationError, ExecutionAdapterUnavailableError)
+    ):
         return HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         )
     raise exc
+
+
+def enforce_execute_rate_limit(
+    request: Request, current_user: CurrentUser
+) -> None:
+    """执行接口按用户限流；放在依赖里，未通过限流时不会读取或改动数据。"""
+    _ = request
+    enforce_execution_rate_limit(str(current_user.id))
 
 
 @router.post(
@@ -209,3 +236,51 @@ def reject_request_endpoint(
         )
     except Exception as exc:  # noqa: BLE001
         raise _to_http(exc)
+
+
+@router.post(
+    "/requests/{request_id}/execute",
+    response_model=ExecutionPublic,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[
+        Depends(verify_request_origin),
+        Depends(enforce_execute_rate_limit),
+    ],
+)
+def execute_request_endpoint(
+    session: SessionDep,
+    current_user: CurrentUser,
+    request_id: uuid.UUID,
+    data: ExecutionCreate | None = None,
+) -> Any:
+    """执行已批准的请求。请求人本人与审批人都可以触发，均落审计。"""
+    try:
+        return execution_service.execute_approved_action(
+            session=session,
+            viewer=current_user,
+            request_id=request_id,
+            idempotency_key=data.idempotency_key if data else None,
+            adapter_key=data.adapter_key if data else None,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise _to_http(exc)
+
+
+@router.get(
+    "/requests/{request_id}/executions", response_model=ExecutionsPublic
+)
+def list_executions_endpoint(
+    session: SessionDep,
+    current_user: CurrentUser,
+    request_id: uuid.UUID,
+) -> Any:
+    try:
+        rows = execution_service.list_action_executions(
+            session=session, viewer=current_user, request_id=request_id
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise _to_http(exc)
+    return ExecutionsPublic(
+        data=[ExecutionPublic.model_validate(row) for row in rows],
+        count=len(rows),
+    )
