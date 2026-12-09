@@ -84,7 +84,7 @@
 | `backend/app/domains/analysis/knowledge_service.py` | 知识库检索门面：归属解析、分类过滤、注入包裹、空/失败三种语义分流、`retrieve_chunks_sync` 同步检索 | 电商 / 经营分析 | EC-034 | 2026-12-07 |
 | `backend/app/domains/analysis/knowledge_tools.py` | `search_business_knowledge` 知识库检索 LangChain Tool；复用 ToolCallGuard；白名单 `KNOWLEDGE_TOOL_NAMES` | 电商 / 经营分析 | EC-034 | 2026-12-07 |
 | `backend/tests/ecommerce/test_knowledge_tools.py` | 知识库工具测试（16 个用例）：分类约束、跨租户、引用定位、过期标记、注入包裹、空/失败语义 | 电商 / 经营分析 | EC-034 | 2026-12-07 |
-| `backend/app/models.py` | 末尾新增 `AnalysisConversation`（EC-035）：经营分析会话表，无 KB 外键；`AnalysisAgentRequest`/`AnalysisAgentAskResponse`/`AnalysisConversationPublic` Schema | 电商 / 经营分析 | EC-035 | 2026-12-07 |
+| `backend/app/models.py` | 末尾新增 `AnalysisConversation`（EC-035）：经营分析会话表，无 KB 外键；`AnalysisAgentRequest`/`AnalysisAgentAskResponse`/`AnalysisConversationPublic` Schema；EC-041 为 `UserBase`/`UserUpdate` 增加 `is_approver`（仅供超管授予） | 电商 / 经营分析 / 身份 | EC-035/041 | 2026-12-09 |
 | `backend/app/alembic/versions/a1c7e3f9d5b2_add_analysis_conversation.py` | 新建 `analysis_conversation` 表，含 owner CASCADE 外键与索引，可逆（当前 head） | 电商数据 | EC-035 | 2026-12-07 |
 | `backend/app/services/conversation_service.py` | EC-035 新增 `build_analysis_thread_id`（`user:{uid}:analysis:{cid}`，与知识库 Agent `kb:` 命名空间隔离） | Agent / Checkpointer | EC-035 | 2026-12-07 |
 | `backend/app/domains/analysis/computation_tools.py` | EC-033 四个确定性计算函数的 LangChain 工具包装（无 DB）：`calculate_sales_change`、`calculate_conversion_change`、`calculate_price_gap`、`detect_sales_anomalies`；`COMPUTATION_TOOL_NAMES` 白名单 | 电商 / 经营分析 | EC-035 | 2026-12-07 |
@@ -131,6 +131,19 @@
 | `backend/app/domains/pricing/cost_service.py` | product_costs 生效版本读取 + pricing_fee_configs 费用加载（owner 隔离） | 定价 | EC-040 | 2026-12-08 |
 | `backend/tests/ecommerce/test_pricing_service.py` | 21 项：Decimal 精度、边界值、人工复算、候选价上限 | 定价 | EC-040 | 2026-12-08 |
 | `backend/tests/ecommerce/test_pricing_cost_service.py` | 11 项：成本版本选择、费用加载、租户隔离 | 定价 | EC-040 | 2026-12-08 |
+| `backend/app/models_approval.py` | 审批域模型：`ApprovalStatus`/`ApprovalActionType`/`ApprovalTargetType`/`ApprovalActionKind` 枚举；`ApprovalRequest`（payload JSONB + payload_hash + 乐观锁 version）、`ApprovalAction`（只追加审计，单调 `seq`，owner 复合外键） | 审批 | EC-041 | 2026-12-09 |
+| `backend/app/domains/approvals/schemas.py` | 审批契约：`ApprovalPayload`（before/after，禁 float、深度≤4、≤16KiB）、`ApprovalRequestCreate`（动作/目标配对校验）、响应体与 `MAX_PAGE_LIMIT` | 审批 | EC-041 | 2026-12-09 |
+| `backend/app/domains/approvals/service.py` | 审批状态机 Service：canonical JSON + SHA-256、乐观锁转移、惰性过期、自批开关、审计写入与可见性规则；不执行外部写 | 审批 | EC-041 | 2026-12-09 |
+| `backend/app/api/routes/approvals.py` | `/approvals/requests` 创建/列表/详情、`/approve`、`/reject`、`/actions`；404/403/409/422 语义映射，审计链只读，写操作校验 Origin（Cookie 会话防 CSRF） | 审批 | EC-041 | 2026-12-09 |
+| `backend/app/alembic/versions/d1f4c7a9e2b6_add_approval_tables.py` | 新建 `approval_requests`、`approval_actions`（Identity seq、CHECK、owner 复合外键）与 `user.is_approver`，含完整 downgrade（当前 head） | 审批 | EC-041 | 2026-12-09 |
+| `backend/tests/ecommerce/test_approval_service.py` | 34 项：状态机合法/非法转换、过期、自批开关、hash 篡改、乐观锁并发、越权与可见性、执行前后状态 | 审批 | EC-041 | 2026-12-09 |
+| `backend/tests/ecommerce/test_approval_api.py` | 18 项：认证、创建、批准/拒绝、403 自批与他批、404 越权、409 重复、422 校验、审计链只读、`is_approver` 授权路径、Cookie 会话 Origin 校验 | 审批 | EC-041 | 2026-12-09 |
+| `backend/app/domains/approvals/execution_schemas.py` | 执行契约：`ExecutionRequest`/`ExecutionResult`（succeeded/failed/unknown）、字段白名单（`price_adjust`→`price`、`promotion_publish`→`status`）、幂等键上限 128 | 审批 | EC-042 | 2026-12-09 |
+| `backend/app/domains/approvals/execution_adapters.py` | `ExecutionAdapter` Protocol + 注册表 + `DemoExecutionAdapter`（不触外部平台，只回显期望变更）；真实适配器需显式注册并单独验收 | 审批 | EC-042 | 2026-12-09 |
+| `backend/app/domains/approvals/execution_service.py` | 受控执行：复检（过期/hash/白名单/目标漂移）→ 幂等查重 → 乐观锁占状态 → 硬超时调 Adapter → 落执行记录与审计；`unknown` 不重试 | 审批 | EC-042 | 2026-12-09 |
+| `backend/app/alembic/versions/e2a5d8b1c3f7_add_action_executions.py` | 新建 `action_executions`：`(owner_id, idempotency_key)` 唯一、owner 复合外键、4 个 CHECK、执行状态与起止时间约束（当前 head） | 审批 | EC-042 | 2026-12-09 |
+| `backend/tests/ecommerce/test_execution_service.py` | 19 项：未批准/拒绝/过期不可执行、hash 篡改、价格漂移、字段白名单、幂等、Adapter 失败与超时、审计链、可见性 | 审批 | EC-042 | 2026-12-09 |
+| `backend/tests/ecommerce/test_execution_api.py` | 12 项：认证、请求人/审批人执行、404 越权、重复执行幂等、409 状态冲突与漂移、422 Adapter 与幂等键校验、CSRF、执行限流 429 | 审批 | EC-042 | 2026-12-09 |
 | `backend/scripts/test.sh` | 测试入口 | 测试 | EC-004 | 2026-12-02 |
 
 ## 前端

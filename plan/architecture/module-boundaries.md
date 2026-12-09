@@ -89,10 +89,10 @@ pending ──► approved ──► executed
 
 ### 5.4 待定（后续业务 EC）
 
-- 审批对象类型枚举、审批载荷结构。
-- 是否支持多级审批 / 会签。
-- `cancelled` / `execution_failed` 的转移条件与重试策略。
-- 审批表的具体字段与索引（本阶段不建表、不做迁移）。
+- ~~审批对象类型枚举、审批载荷结构~~：EC-041 已定（`price_adjust`→`product`、`promotion_publish`→`promotion`，payload 为 `before`/`after` 规范化 JSON + SHA-256）。
+- ~~是否支持多级审批 / 会签~~：EC-041 定为单级审批；多级如需要，另立 EC。
+- `cancelled` / `execution_failed` 的转移条件与重试策略：EC-041 用 `expired` 与 `failed` 覆盖，`cancelled` 未纳入状态列表。
+- ~~审批表的具体字段与索引~~：EC-041 已建表（迁移 `d1f4c7a9e2b6`）。
 
 ## 6. 目录组织决策（决策 3）
 
@@ -113,7 +113,7 @@ pending ──► approved ──► executed
 | --- | --- | --- | --- |
 | 1 | `collection_runs` 归属 monitoring 后是否移动物理位置 | **不移动**。表定义保留在 `models_ecommerce.py`，仅逻辑归属 monitoring；避免额外迁移 | ADR-002、ADR-006 |
 | 2 | `pricing_scenarios` / `pricing_scenario_items` 字段与快照粒度 | 结构由 **EC-040（成本毛利与定价情景计算）** 定义；EC-004 只锁定“独立表 + 成本快照”边界 | ADR-001、EC-040 |
-| 3 | Approvals 表结构与审批对象枚举 | 结构由 **EC-041（审批请求与持久化状态机）** 定义；EC-004 只锁定状态机与审批/执行分离 | ADR-005、EC-041 |
+| 3 | Approvals 表结构与审批对象枚举 | **已由 EC-041 落地**：`approval_requests` + `approval_actions`，动作 `price_adjust`/`promotion_publish`，目标 `product`/`promotion`；审批人角色 `User.is_approver` | ADR-005、EC-041 |
 | 4 | `product_daily_metrics` 原始事实还是派生聚合 | **原始事实表**：导入/采集写入，聚合与重算在查询/服务层计算，不落派生表 | ADR-006 |
 | 5 | 告警规则是否新增表 | **暂不建表**：先用 `collection_runs` 运行结果 + 阈值配置实现；确需规则表时由 EC-044 评估 | ADR-006、EC-044 |
 | 6 | 无 tenant 实体 | 接受为**用户级隔离**（`owner_id`）；多主体/团队隔离需单独立项的数据模型变更 | project-map 已知限制 |
