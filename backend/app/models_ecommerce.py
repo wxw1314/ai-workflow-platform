@@ -625,3 +625,99 @@ class CompetitorImportBatch(EcommerceBase, table=True):
     rejected: int = Field(
         default=0, nullable=False, sa_column_kwargs={'server_default': sa.text('0')}
     )
+
+
+class PricingFeeType(StrEnum):
+    """定价费用类型；与 pricing_fee_configs.fee_type 的 CHECK 值一致。"""
+
+    platform_commission = "platform_commission"
+    tax = "tax"
+    shipping = "shipping"
+    other = "other"
+
+
+class PricingFeeConfig(EcommerceBase, table=True):
+    """定价费用配置（EC-040）。
+
+    费用以配置形式落库，供定价情景计算叠加：
+    - rate：按售价的比例费用（如平台佣金率），可空。
+    - fixed_amount：每单固定费用（如快递费），可空；必须带币种。
+    - 同一商品/平台允许同类型多条并存，计算时全部叠加，不静默合并。
+    - product_id 为空表示平台级默认费用；platform 为空表示不限平台。
+    """
+
+    __tablename__ = "pricing_fee_configs"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "rate IS NOT NULL OR fixed_amount IS NOT NULL",
+            name="ck_pricing_fee_configs_amount_present",
+        ),
+        sa.CheckConstraint(
+            "(fixed_amount IS NULL) OR (fixed_amount IS NOT NULL AND fee_currency IS NOT NULL)",
+            name="ck_pricing_fee_configs_fixed_requires_currency",
+        ),
+        sa.CheckConstraint(
+            "rate IS NULL OR (rate >= 0 AND rate <= 1)",
+            name="ck_pricing_fee_configs_rate_range",
+        ),
+        sa.CheckConstraint(
+            "fixed_amount IS NULL OR fixed_amount >= 0",
+            name="ck_pricing_fee_configs_fixed_non_negative",
+        ),
+        sa.CheckConstraint(
+            "effective_to IS NULL OR effective_to > effective_from",
+            name="ck_pricing_fee_configs_effective_range",
+        ),
+        sa.CheckConstraint(
+            "fee_currency IS NULL OR fee_currency ~ '^[A-Z]{3}$'",
+            name="ck_pricing_fee_configs_currency_format",
+        ),
+        sa.CheckConstraint(
+            "fee_type IN ('platform_commission', 'tax', 'shipping', 'other')",
+            name="ck_pricing_fee_configs_fee_type",
+        ),
+        sa.CheckConstraint(
+            "product_id IS NOT NULL OR platform IS NOT NULL",
+            name="ck_pricing_fee_configs_scope_present",
+        ),
+        # owner 与所引用商品必须属于同一租户；product_id 为 NULL（平台级费用）时
+        # MATCH SIMPLE 语义下该外键不生效，正好符合预期。
+        sa.ForeignKeyConstraint(
+            ["product_id", "owner_id"],
+            ["products.id", "products.owner_id"],
+            ondelete="CASCADE",
+            name="fk_pricing_fee_configs_product_owner",
+        ),
+        # 去重：同一 owner/商品/平台/费用类型/label/生效时间只允许一条，
+        # 防止重复提交把同一笔费用叠加两次。NULLS NOT DISTINCT 让 platform 级
+        # 费用（product_id 为 NULL）同样受约束，普通唯一约束会把多个 NULL 视为互异。
+        sa.Index(
+            "uq_pricing_fee_configs_dedup",
+            "owner_id",
+            "product_id",
+            "platform",
+            "fee_type",
+            "label",
+            "effective_from",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+        sa.Index("ix_pricing_fee_configs_owner_effective", "owner_id", "effective_from"),
+        sa.Index("ix_pricing_fee_configs_owner_product", "owner_id", "product_id"),
+    )
+
+    product_id: uuid.UUID | None = Field(
+        default=None, foreign_key="products.id", ondelete="CASCADE"
+    )
+    platform: Platform | None = Field(
+        default=None, sa_column=enum_column(Platform, "ck_pricing_fee_configs_platform")
+    )
+    fee_type: str = Field(max_length=32, nullable=False)
+    rate: Decimal | None = Field(default=None, max_digits=6, decimal_places=6)
+    fixed_amount: Decimal | None = Field(default=None, max_digits=12, decimal_places=2)
+    fee_currency: str | None = Field(default=None, max_length=3)
+    label: str | None = Field(default=None, max_length=128)
+    # 费用口径说明，随定价结果透传，保证可复算
+    source_note: str = Field(max_length=500, nullable=False)
+    effective_from: datetime = Field(nullable=False)
+    effective_to: datetime | None = Field(default=None)
