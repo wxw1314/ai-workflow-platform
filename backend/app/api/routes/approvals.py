@@ -125,13 +125,17 @@ def enforce_execute_rate_limit(
     dependencies=[Depends(verify_request_origin)],
 )
 def create_approval_request_endpoint(
+    request: Request,
     session: SessionDep,
     current_user: CurrentUser,
     data: ApprovalRequestCreate,
 ) -> Any:
     try:
         return service.create_approval_request(
-            session=session, viewer=current_user, data=data
+            session=session,
+            viewer=current_user,
+            data=data,
+            http_request_id=request.headers.get("x-request-id"),
         )
     except Exception as exc:  # noqa: BLE001 - 统一映射领域异常
         raise _to_http(exc)
@@ -200,6 +204,7 @@ def list_approval_actions_endpoint(
     dependencies=[Depends(verify_request_origin)],
 )
 def approve_request_endpoint(
+    request: Request,
     session: SessionDep,
     current_user: CurrentUser,
     request_id: uuid.UUID,
@@ -211,6 +216,7 @@ def approve_request_endpoint(
             viewer=current_user,
             request_id=request_id,
             reason=data.reason if data else None,
+            http_request_id=request.headers.get("x-request-id"),
         )
     except Exception as exc:  # noqa: BLE001
         raise _to_http(exc)
@@ -222,6 +228,7 @@ def approve_request_endpoint(
     dependencies=[Depends(verify_request_origin)],
 )
 def reject_request_endpoint(
+    request: Request,
     session: SessionDep,
     current_user: CurrentUser,
     request_id: uuid.UUID,
@@ -233,6 +240,7 @@ def reject_request_endpoint(
             viewer=current_user,
             request_id=request_id,
             reason=data.reason,
+            http_request_id=request.headers.get("x-request-id"),
         )
     except Exception as exc:  # noqa: BLE001
         raise _to_http(exc)
@@ -248,6 +256,7 @@ def reject_request_endpoint(
     ],
 )
 def execute_request_endpoint(
+    request: Request,
     session: SessionDep,
     current_user: CurrentUser,
     request_id: uuid.UUID,
@@ -261,6 +270,7 @@ def execute_request_endpoint(
             request_id=request_id,
             idempotency_key=data.idempotency_key if data else None,
             adapter_key=data.adapter_key if data else None,
+            http_request_id=request.headers.get("x-request-id"),
         )
     except Exception as exc:  # noqa: BLE001
         raise _to_http(exc)

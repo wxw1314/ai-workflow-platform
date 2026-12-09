@@ -44,6 +44,7 @@ from app.domains.approvals.service import (
     get_approval_request,
     revalidate_for_execution,
 )
+from app.domains.audit.service import write_audit_log
 from app.domains.products.service import ProductNotFoundError, get_product
 from app.models import User
 from app.models_approval import (
@@ -236,6 +237,7 @@ def execute_approved_action(
     request_id: uuid.UUID,
     idempotency_key: str | None = None,
     adapter_key: str | None = None,
+    http_request_id: str | None = None,
 ) -> ActionExecution:
     """执行一个已批准的审批请求。
 
@@ -263,7 +265,30 @@ def execute_approved_action(
     adapter = resolve_adapter(request.action_type, adapter_key)
 
     # 先占状态再调外部：并发执行第二个请求会在乐观锁上失败
-    request = begin_execution(session=session, request=request, actor_id=viewer.id)
+    request = begin_execution(
+        session=session, request=request, actor_id=viewer.id
+    )
+
+    # 高风险动作：begin_execution 审计写入失败即回滚，不调外部
+    write_audit_log(
+        session=session,
+        actor_id=viewer.id,
+        owner_id=request.owner_id,
+        action="begin_execution",
+        resource_type="approval_request",
+        resource_id=request.id,
+        result="success",
+        request_id=http_request_id,
+        summary={
+            "action_type": request.action_type.value,
+            "target_type": request.target_type.value,
+            "target_id": str(request.target_id),
+            "payload_hash": request.payload_hash,
+            "adapter_key": adapter.key,
+            "idempotency_key": key,
+        },
+        fail_closed=True,
+    )
 
     started_at = _now()
     execution = ActionExecution(
@@ -304,6 +329,35 @@ def execute_approved_action(
     session.add(execution)
     session.commit()
     session.refresh(execution)
+
+    # 执行结果审计：succeeded/failed/unknown 全部落记录，fail closed
+    write_audit_log(
+        session=session,
+        actor_id=viewer.id,
+        owner_id=request.owner_id,
+        action=f"execution_{result.status.value}",
+        resource_type="approval_request",
+        resource_id=request.id,
+        result=(
+            "success"
+            if result.status is ExecutionStatus.succeeded
+            else "failed"
+            if result.status is ExecutionStatus.failed
+            else "unknown"
+        ),
+        request_id=http_request_id,
+        error_category=result.error_code,
+        error_message=result.error_message,
+        summary={
+            "action_type": request.action_type.value,
+            "target_id": str(request.target_id),
+            "idempotency_key": key,
+            "adapter_key": adapter.key,
+            "execution_id": str(execution.id),
+        },
+        fail_closed=True,
+    )
+    session.commit()
 
     if result.status in SETTLED_STATUSES:
         complete_execution(

@@ -26,6 +26,7 @@ from app.domains.approvals.schemas import (
     ApprovalRequestCreate,
     as_utc,
 )
+from app.domains.audit.service import write_audit_log
 from app.models import User
 from app.models_approval import (
     ApprovalAction,
@@ -194,11 +195,15 @@ def _transition(
     reason: str | None = None,
     self_approved: bool = False,
     extra_values: dict[str, Any] | None = None,
+    audit_spec: dict[str, Any] | None = None,
 ) -> ApprovalRequest:
     """乐观锁状态转移：`WHERE id AND version AND status`，命中 0 行即冲突。
 
     状态检查基于内存中的对象，可能已过期；真正的并发防线是 SQL 的 version 条件，
     因此两个审批人同时批准时，先提交者成功，后提交者得到 `ApprovalConflictError`。
+
+    audit_spec 非空时，audit_logs 写入与状态转移、审批动作同处一个事务：
+    审计写失败则整个转移回滚（fail closed，高风险动作不留无审计的状态变更）。
     """
     if to_status not in ALLOWED_TRANSITIONS[request.status]:
         raise ApprovalStateError(request.status, to_status)
@@ -236,6 +241,12 @@ def _transition(
         reason=reason,
         self_approved=self_approved,
     )
+    if audit_spec is not None:
+        try:
+            write_audit_log(session=session, fail_closed=True, **audit_spec)
+        except Exception:
+            session.rollback()
+            raise
     session.commit()
     session.refresh(request)
     return request
@@ -321,7 +332,11 @@ def list_approval_actions(
 
 
 def create_approval_request(
-    *, session: Session, viewer: User, data: ApprovalRequestCreate
+    *,
+    session: Session,
+    viewer: User,
+    data: ApprovalRequestCreate,
+    http_request_id: str | None = None,
 ) -> ApprovalRequest:
     """创建审批请求。创建 ≠ 批准，状态固定为 pending。"""
     now = datetime.now(UTC)
@@ -363,6 +378,24 @@ def create_approval_request(
     )
     session.commit()
     session.refresh(request)
+    write_audit_log(
+        session=session,
+        actor_id=viewer.id,
+        owner_id=request.owner_id,
+        action="submit",
+        resource_type="approval_request",
+        resource_id=request.id,
+        result="success",
+        request_id=http_request_id,
+        summary={
+            "action_type": request.action_type.value,
+            "target_type": request.target_type.value,
+            "target_id": str(request.target_id),
+            "payload_hash": request.payload_hash,
+        },
+        fail_closed=False,
+    )
+    session.commit()
     return request
 
 
@@ -372,6 +405,7 @@ def approve_request(
     viewer: User,
     request_id: uuid.UUID,
     reason: str | None = None,
+    http_request_id: str | None = None,
 ) -> ApprovalRequest:
     # 角色先于可见性判定：非审批人对 approve/reject 统一得到 403，
     # 不会因为请求 id 是否存在而改变响应，避免探测他人请求。
@@ -384,7 +418,7 @@ def approve_request(
     ensure_request_integrity(request)
 
     now = datetime.now(UTC)
-    return _transition(
+    result = _transition(
         session=session,
         request=request,
         to_status=ApprovalStatus.approved,
@@ -397,7 +431,24 @@ def approve_request(
             "decided_at": now,
             "reason": reason,
         },
+        audit_spec={
+            "actor_id": viewer.id,
+            "owner_id": request.owner_id,
+            "action": "approve",
+            "resource_type": "approval_request",
+            "resource_id": request.id,
+            "result": "success",
+            "request_id": http_request_id,
+            "summary": {
+                "action_type": request.action_type.value,
+                "target_type": request.target_type.value,
+                "target_id": str(request.target_id),
+                "payload_hash": request.payload_hash,
+                "self_approved": self_approved,
+            },
+        },
     )
+    return result
 
 
 def reject_request(
@@ -406,6 +457,7 @@ def reject_request(
     viewer: User,
     request_id: uuid.UUID,
     reason: str | None,
+    http_request_id: str | None = None,
 ) -> ApprovalRequest:
     if reason is None or not reason.strip():
         raise ApprovalValidationError("拒绝审批必须填写原因")
@@ -417,7 +469,7 @@ def reject_request(
         raise ApprovalStateError(request.status, ApprovalStatus.rejected)
 
     now = datetime.now(UTC)
-    return _transition(
+    result = _transition(
         session=session,
         request=request,
         to_status=ApprovalStatus.rejected,
@@ -430,7 +482,23 @@ def reject_request(
             "decided_at": now,
             "reason": reason.strip(),
         },
+        audit_spec={
+            "actor_id": viewer.id,
+            "owner_id": request.owner_id,
+            "action": "reject",
+            "resource_type": "approval_request",
+            "resource_id": request.id,
+            "result": "success",
+            "request_id": http_request_id,
+            "summary": {
+                "action_type": request.action_type.value,
+                "target_type": request.target_type.value,
+                "target_id": str(request.target_id),
+                "payload_hash": request.payload_hash,
+            },
+        },
     )
+    return result
 
 
 def revalidate_for_execution(

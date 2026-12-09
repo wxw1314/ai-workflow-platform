@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     analysis_agent,
     approvals,
+    audit,
     competitor_analysis,
     competitor_imports,
     competitor_products,
@@ -53,3 +54,4 @@ api_router.include_router(competitor_analysis.competitor_router)
 api_router.include_router(competitor_analysis.product_router)
 api_router.include_router(analysis_agent.router)
 api_router.include_router(approvals.router)
+api_router.include_router(audit.router)

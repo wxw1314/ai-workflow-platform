@@ -497,5 +497,7 @@ class AnalysisAgentAskResponse(SQLModel):
 
 # 电商领域模型（EC-003）注册到同一 Metadata，供 Alembic autogenerate 识别
 # 审批 / 执行模型（EC-041、EC-042）同样需要注册，否则 Alembic 看不到这两张表
+# 审计日志（EC-043）注册
 import app.models_approval  # noqa: E402,F401
+import app.models_audit  # noqa: E402,F401
 import app.models_ecommerce  # noqa: E402,F401
