@@ -721,3 +721,297 @@ class PricingFeeConfig(EcommerceBase, table=True):
     source_note: str = Field(max_length=500, nullable=False)
     effective_from: datetime = Field(nullable=False)
     effective_to: datetime | None = Field(default=None)
+
+
+# ---------------------------------------------------------------------------
+# EC-044  监控任务与规则配置
+# ---------------------------------------------------------------------------
+
+
+class MonitoringTaskType(StrEnum):
+    price_monitor = "price_monitor"
+    metric_monitor = "metric_monitor"
+
+
+class MonitoringTaskStatus(StrEnum):
+    active = "active"
+    paused = "paused"
+
+
+class MonitoringTaskRunStatus(StrEnum):
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+    skipped = "skipped"
+
+
+class MonitoringTask(SQLModel, table=True):
+    """监控任务配置（EC-044）。
+
+    - task_type=price_monitor：target_id 指向 competitor_products.id。
+    - task_type=metric_monitor：target_id 指向 products.id。
+    - frequency_minutes：15（最小）～ 1440（最大，即每天一次）。
+    - threshold_config：JSON，可选告警阈值；结构由调用方校验，此处不解析。
+    - config_version：乐观锁，配置变更时 +1；并发修改时保证只有一个成功。
+    """
+
+    __tablename__ = "monitoring_tasks"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "frequency_minutes >= 15 AND frequency_minutes <= 1440",
+            name="ck_monitoring_tasks_frequency_range",
+        ),
+        sa.CheckConstraint(
+            "config_version >= 1",
+            name="ck_monitoring_tasks_config_version_positive",
+        ),
+        sa.CheckConstraint(
+            "name <> ''",
+            name="ck_monitoring_tasks_name_nonempty",
+        ),
+        sa.UniqueConstraint("id", "owner_id", name="uq_monitoring_tasks_id_owner"),
+        sa.Index("ix_monitoring_tasks_owner_status", "owner_id", "status"),
+        sa.Index("ix_monitoring_tasks_owner_next_run", "owner_id", "next_run_at"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id",
+        nullable=False,
+        ondelete="CASCADE",
+        index=True,
+    )
+    task_type: MonitoringTaskType = Field(
+        sa_column=enum_column(MonitoringTaskType, "ck_monitoring_tasks_task_type")
+    )
+    target_id: uuid.UUID = Field(nullable=False)
+    name: str = Field(max_length=200, nullable=False)
+    status: MonitoringTaskStatus = Field(
+        sa_column=enum_column(
+            MonitoringTaskStatus,
+            "ck_monitoring_tasks_status",
+            MonitoringTaskStatus.active,
+        )
+    )
+    frequency_minutes: int = Field(nullable=False)
+    threshold_config: dict | None = Field(
+        default=None,
+        sa_column=sa.Column("threshold_config", sa.JSON, nullable=True),
+    )
+    config_version: int = Field(
+        default=1,
+        nullable=False,
+        sa_column_kwargs={"server_default": sa.text("1")},
+    )
+    last_run_at: datetime | None = Field(default=None)
+    next_run_at: datetime | None = Field(default=None)
+    created_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)
+    updated_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)
+
+
+class MonitoringTaskRun(SQLModel, table=True):
+    """监控任务单次运行记录（EC-044）。
+
+    owner_id 冗余存储，使租户过滤无需 JOIN。
+    result_summary 截断至 500 字符，不落密钥或响应体。
+    """
+
+    __tablename__ = "monitoring_task_runs"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "finished_at IS NULL OR finished_at >= triggered_at",
+            name="ck_monitoring_task_runs_finished_after_triggered",
+        ),
+        sa.ForeignKeyConstraint(
+            ["task_id", "owner_id"],
+            ["monitoring_tasks.id", "monitoring_tasks.owner_id"],
+            ondelete="CASCADE",
+            name="fk_monitoring_task_runs_task_owner",
+        ),
+        sa.Index("ix_monitoring_task_runs_task_triggered", "task_id", "triggered_at"),
+        sa.Index("ix_monitoring_task_runs_owner_triggered", "owner_id", "triggered_at"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    task_id: uuid.UUID = Field(nullable=False)
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id",
+        nullable=False,
+        ondelete="CASCADE",
+        index=True,
+    )
+    status: MonitoringTaskRunStatus = Field(
+        sa_column=enum_column(
+            MonitoringTaskRunStatus,
+            "ck_monitoring_task_runs_status",
+            MonitoringTaskRunStatus.running,
+        )
+    )
+    triggered_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)
+    finished_at: datetime | None = Field(default=None)
+    result_summary: str | None = Field(default=None, max_length=500)
+
+
+# ---------------------------------------------------------------------------
+# EC-045  异常预警与通知发送
+# ---------------------------------------------------------------------------
+
+
+class AlertSeverity(StrEnum):
+    info = "info"
+    warning = "warning"
+    critical = "critical"
+
+
+class AlertStatus(StrEnum):
+    open = "open"
+    acknowledged = "acknowledged"
+    resolved = "resolved"
+
+
+class NotificationChannel(StrEnum):
+    in_app = "in_app"
+    simulated = "simulated"
+
+
+class NotificationStatus(StrEnum):
+    pending = "pending"
+    sent = "sent"
+    failed = "failed"
+    skipped = "skipped"
+
+
+class Alert(SQLModel, table=True):
+    """异常告警记录（EC-045）。
+
+    - 同 (owner_id, task_id, rule_key) 且 status=open 时去重合并。
+    - evidence JSONB：敏感键值落库前脱敏为 [REDACTED]。
+    - occurrence_count：同一 open 告警重复触发累计次数。
+    """
+
+    __tablename__ = "alerts"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "rule_key <> ''",
+            name="ck_alerts_rule_key_nonempty",
+        ),
+        sa.CheckConstraint(
+            "occurrence_count >= 1",
+            name="ck_alerts_occurrence_count_positive",
+        ),
+        sa.Index("ix_alerts_owner_status", "owner_id", "status"),
+        sa.Index("ix_alerts_owner_created", "owner_id", "created_at"),
+        sa.Index("ix_alerts_task_rule", "task_id", "rule_key"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id",
+        nullable=False,
+        ondelete="CASCADE",
+        index=True,
+    )
+    task_id: uuid.UUID = Field(
+        foreign_key="monitoring_tasks.id",
+        nullable=False,
+        ondelete="CASCADE",
+        index=True,
+    )
+    rule_key: str = Field(max_length=64, nullable=False)
+    severity: AlertSeverity = Field(
+        sa_column=enum_column(AlertSeverity, "ck_alerts_severity")
+    )
+    status: AlertStatus = Field(
+        sa_column=enum_column(AlertStatus, "ck_alerts_status", AlertStatus.open)
+    )
+    evidence: dict | None = Field(
+        default=None,
+        sa_column=sa.Column("evidence", sa.JSON, nullable=True),
+    )
+    occurrence_count: int = Field(
+        default=1,
+        nullable=False,
+        sa_column_kwargs={"server_default": sa.text("1")},
+    )
+    last_seen_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)
+    acknowledged_at: datetime | None = Field(default=None)
+    resolved_at: datetime | None = Field(default=None)
+    created_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)
+
+
+class NotificationRecipient(SQLModel, table=True):
+    """通知收件人白名单（EC-045）。
+
+    - address 格式由 Service 层校验，不在数据库层做格式 CHECK（避免正则维护）。
+    - is_active=False 时不再发送通知，但保留历史记录。
+    """
+
+    __tablename__ = "notification_recipients"
+    __table_args__ = (
+        sa.UniqueConstraint("owner_id", "channel", "address", name="uq_notification_recipients_owner_channel_address"),
+        sa.Index("ix_notification_recipients_owner", "owner_id"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id",
+        nullable=False,
+        ondelete="CASCADE",
+        index=True,
+    )
+    channel: NotificationChannel = Field(
+        sa_column=enum_column(NotificationChannel, "ck_notification_recipients_channel")
+    )
+    address: str = Field(max_length=320, nullable=False)
+    is_active: bool = Field(
+        default=True,
+        nullable=False,
+        sa_column_kwargs={"server_default": sa.text("true")},
+    )
+    created_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)
+
+
+class NotificationLog(SQLModel, table=True):
+    """通知发送记录（EC-045）。只追加，不可修改。
+
+    - status=skipped 表示频率限制命中，未实际发送。
+    - rendered_subject 控制字符已转义，不含裸换行/回车。
+    """
+
+    __tablename__ = "notification_logs"
+    __table_args__ = (
+        sa.Index("ix_notification_logs_alert", "alert_id", "created_at"),
+        sa.Index("ix_notification_logs_recipient", "recipient_id", "created_at"),
+        sa.Index("ix_notification_logs_owner_created", "owner_id", "created_at"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id",
+        nullable=False,
+        ondelete="CASCADE",
+        index=True,
+    )
+    alert_id: uuid.UUID = Field(
+        foreign_key="alerts.id",
+        nullable=False,
+        ondelete="CASCADE",
+        index=True,
+    )
+    recipient_id: uuid.UUID = Field(
+        foreign_key="notification_recipients.id",
+        nullable=False,
+        ondelete="CASCADE",
+        index=True,
+    )
+    channel: NotificationChannel = Field(
+        sa_column=enum_column(NotificationChannel, "ck_notification_logs_channel")
+    )
+    template_key: str = Field(max_length=64, nullable=False)
+    rendered_subject: str | None = Field(default=None, max_length=200)
+    status: NotificationStatus = Field(
+        sa_column=enum_column(NotificationStatus, "ck_notification_logs_status", NotificationStatus.pending)
+    )
+    error_message: str | None = Field(default=None, max_length=500)
+    sent_at: datetime | None = Field(default=None)
+    created_at: datetime = Field(default_factory=get_datetime_utc, nullable=False)
