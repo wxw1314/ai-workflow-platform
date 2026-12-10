@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
-import { AgentEntryCard } from "./AgentEntryCard"
+import { AgentEntryCard } from "@/components/Dashboard/AgentEntryCard"
 
 describe("AgentEntryCard", () => {
   it("links to the analysis agent page", () => {

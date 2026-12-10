@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import type { ProductRankItem } from "@/client"
-import { ProductPerformanceTable } from "./ProductPerformanceTable"
+import { ProductPerformanceTable } from "@/components/Dashboard/ProductPerformanceTable"
 
 const items: ProductRankItem[] = [
   {

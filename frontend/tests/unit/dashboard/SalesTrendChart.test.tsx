@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import type { ProductTrend } from "@/client"
-import { SalesTrendChart } from "./SalesTrendChart"
+import { SalesTrendChart } from "@/components/Dashboard/SalesTrendChart"
 
 const trend: ProductTrend = {
   product_id: "p1",

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
-import { MetricCard } from "./MetricCard"
+import { MetricCard } from "@/components/Dashboard/MetricCard"
 
 describe("MetricCard", () => {
   it("renders title and value", () => {

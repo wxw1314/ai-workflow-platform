@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import type { AlertPublic } from "@/client"
-import { AlertSummaryCard } from "./AlertSummaryCard"
+import { AlertSummaryCard } from "@/components/Dashboard/AlertSummaryCard"
 
 const alerts: AlertPublic[] = [
   {

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
-import { DemoDataBadge } from "./DemoDataBadge"
+import { DemoDataBadge } from "@/components/Dashboard/DemoDataBadge"
 
 describe("DemoDataBadge", () => {
   it("renders a demo-data label when isDemo is true", () => {
