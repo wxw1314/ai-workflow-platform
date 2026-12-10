@@ -16,11 +16,11 @@ owner_id 一律取自认证用户，前端不可传入。
 """
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentUser, SessionDep, get_current_active_superuser
 from app.domains.monitoring.alert_schemas import (
     AlertCreate,
     AlertPublic,
@@ -44,6 +44,9 @@ from app.domains.monitoring.notification_service import (
     delete_recipient,
     list_recipients,
 )
+from app.models import User
+
+CurrentSuperuser = Annotated[User, Depends(get_current_active_superuser)]
 
 router = APIRouter(tags=["alerts"])
 
@@ -56,10 +59,19 @@ router = APIRouter(tags=["alerts"])
 @router.post("/alerts", response_model=AlertPublic, status_code=201)
 def create_alert(
     session: SessionDep,
-    current_user: CurrentUser,
+    _current_user: CurrentSuperuser,
     body: AlertCreate,
 ) -> Any:
-    return raise_alert(session=session, owner_id=current_user.id, data=body)
+    """触发告警（仅 superuser；调度器走内部 Service 调用）。
+
+    告警归属监控任务所有者，而非触发操作的 superuser。
+    """
+    from app.models_ecommerce import MonitoringTask
+
+    task = session.get(MonitoringTask, body.task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Monitoring task not found")
+    return raise_alert(session=session, owner_id=task.owner_id, data=body)
 
 
 @router.get("/alerts", response_model=AlertsPublic)

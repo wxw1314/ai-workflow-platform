@@ -28,6 +28,7 @@ dependencies = [
     "langgraph-checkpoint-postgres>=3.2.1",
     "psycopg-pool>=3.3.3",
     "langfuse>=5.2.0",
+    "apscheduler>=3.11.0,<4.0.0",
 ]
 
 [dependency-groups]
