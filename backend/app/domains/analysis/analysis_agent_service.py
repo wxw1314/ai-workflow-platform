@@ -46,6 +46,7 @@ from app.domains.analysis.knowledge_tools import (
     build_knowledge_tools,
 )
 from app.domains.analysis.query_schemas import QueryContext
+from app.domains.analysis.report_evidence import attach_report_evidence
 from app.domains.analysis.report_schemas import (
     AnalysisReport,
 )
@@ -434,7 +435,11 @@ class AnalysisAgentService:
         thread_id: str,
         checkpointer: BaseCheckpointSaver,
     ) -> AsyncIterator[dict[str, Any]]:
-        """流式执行经营分析 Agent，实时推送 SSE 事件。"""
+        """在指定会话线程执行一轮分析，逐步产出可转为 SSE 的事件。
+
+        token 和工具事件提供实时进度。图执行结束后用最终助手回复和本轮
+        工具结果组装报告，完成时产出 done。调用方关闭流时清理图生产任务。
+        """
         if not query.strip():
             raise ValueError("Query cannot be empty")
         if len(query) > MAX_INPUT_QUERY_CHARS:
@@ -456,6 +461,8 @@ class AnalysisAgentService:
 
         event_queue: asyncio.Queue = asyncio.Queue()
 
+        # 用独立任务读取 LangGraph 事件。SSE 消费者通过队列处理 token 和节点更新，
+        # 流被取消时可以直接取消生产任务，避免它脱离当前请求继续运行。
         async def produce_graph():
             try:
                 async for part in graph.astream(
@@ -472,7 +479,11 @@ class AnalysisAgentService:
             finally:
                 await event_queue.put(("graph_finished", None))
 
+        # token 用于实时展示，最终 AI 消息用于解析报告。本轮工具结果单独收集，
+        # 生成证据时仅使用本次执行产生的 ToolMessage。
         answer_parts: list[str] = []
+        tool_messages: list[ToolMessage] = []
+        final_message: AIMessage | None = None
         yield {"event": "start", "data": {}}
         producer = asyncio.create_task(produce_graph())
 
@@ -506,6 +517,8 @@ class AnalysisAgentService:
 
                     if "agent" in updates:
                         for message in updates["agent"].get("messages", []):
+                            if isinstance(message, AIMessage) and not message.tool_calls:
+                                final_message = message
                             for tool_call in getattr(message, "tool_calls", []):
                                 yield {
                                     "event": "tool_start",
@@ -517,6 +530,8 @@ class AnalysisAgentService:
 
                     if "tools" in updates:
                         for message in updates["tools"].get("messages", []):
+                            if isinstance(message, ToolMessage):
+                                tool_messages.append(message)
                             content = message.content
                             status = getattr(message, "status", "success")
                             tool_name = getattr(message, "name", "unknown")
@@ -557,8 +572,12 @@ class AnalysisAgentService:
 
             await producer
 
-            final_answer = "".join(answer_parts)
+            # 优先采用最终节点消息，避免把模型在工具调用前说的过程性文字拼进最终报告。
+            # 缺少最终节点消息时，使用已收集的 token 作为原有文本回退路径。
+            final_answer = final_message.text if final_message else "".join(answer_parts)
             report = _try_parse_report(final_answer)
+            if report is not None:
+                report = attach_report_evidence(report, tool_messages)
 
             structured = report is not None
             if report is not None and report.is_within_size_limit():
@@ -577,6 +596,8 @@ class AnalysisAgentService:
                 )
                 structured = False
 
+            # report 提供结构化内容，done 才对外确认执行完成。超限或无法解析时，
+            # 由 done 返回原始答案和 structured=False，前端据此展示文本。
             yield {
                 "event": "done",
                 "data": {
@@ -598,6 +619,7 @@ class AnalysisAgentService:
             raise
 
         finally:
+            # 流提前关闭时取消并等待生产任务退出，清理工作仍在当前请求内完成。
             if not producer.done():
                 producer.cancel()
             try:

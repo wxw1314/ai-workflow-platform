@@ -17,7 +17,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from sqlmodel import Session, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -29,6 +29,7 @@ from app.domains.analysis.analysis_agent_service import (
     _try_parse_report,
     analysis_agent_service,
 )
+from app.domains.analysis.report_evidence import attach_report_evidence
 from app.models import (
     AnalysisAgentAskResponse,
     AnalysisAgentRequest,
@@ -45,20 +46,33 @@ router = APIRouter(tags=["analysis-agent"])
 
 
 def extract_analysis_messages(messages: list) -> list[dict]:
-    """把 Checkpointer 里的 LangChain 消息转为前端可渲染的历史消息。
+    """把一条 Checkpointer 线程中的 LangChain 消息转换为历史消息列表。
 
-    - 只保留用户消息和不带 tool_calls 的最终 AI 回复；工具调用中间消息跳过。
-    - 最终 AI 回复若可解析为结构化报告，附带 report 字段，否则 report=None。
+    用户消息划分轮次，ToolMessage 只用于本轮证据提取。返回用户问题和最终
+    助手回复，省略模型的中间工具调用消息。最终回复可解析且报告未超限时
+    附带 report，供页面还原与 SSE 一致的结构化报告。
     """
     result: list[dict] = []
+    tools: list[ToolMessage] = []
     for message in messages:
         if isinstance(message, HumanMessage):
+            # 用户消息开启新一轮。即使上一轮中途停止，也不能沿用它的工具结果。
+            tools.clear()
             result.append({"type": "human", "content": message.text})
+        elif isinstance(message, ToolMessage):
+            # 工具结果参与证据提取，历史消息列表只展示用户问题和最终助手回复。
+            tools.append(message)
         elif isinstance(message, AIMessage):
             if message.tool_calls:
                 continue
             content = message.text or ""
             report = _try_parse_report(content) if content else None
+            if report is not None:
+                # 复用 SSE 的证据提取逻辑，从本轮已保存的工具消息恢复报告。
+                report = attach_report_evidence(report, tools)
+                if not report.is_within_size_limit():
+                    report = None
+            tools.clear()
             result.append(
                 {
                     "type": "ai",
@@ -76,7 +90,11 @@ async def _get_analysis_conversation(
     conversation_id: UUID,
     current_user,
 ):
-    """校验分析会话归属；不存在或不属于当前用户时 404。"""
+    """查询当前认证用户拥有的分析会话，供执行、历史读取和删除共用。
+
+    会话不存在或归属其他账号时统一返回 404，避免暴露其他账号的会话状态。
+    """
+    # 前端仅提供会话 ID。用认证上下文里的用户 ID 约束查询，避免跨账号读写。
     conversation = (
         await session.exec(
             select(AnalysisConversation).where(
@@ -97,7 +115,11 @@ async def _get_agent_context(
     current_user,
     request: Request,
 ):
-    """校验会话归属并获取 Checkpointer；限流在入口执行。"""
+    """准备单次分析所需的会话、Checkpointer 和 LangGraph 线程 ID。
+
+    先按认证用户限流并校验会话归属，再从应用状态获取 Checkpointer。
+    Checkpointer 不可用时返回 503。
+    """
     enforce_agent_rate_limit(str(current_user.id))
 
     conversation = await _get_analysis_conversation(
@@ -171,7 +193,10 @@ async def stream_analysis_agent(
     )
 
     async def event_generator() -> AsyncIterator[str]:
-        # 同步 Session 在生成器外创建，随流关闭
+        """把 Agent 服务事件编码为 SSE 帧，并管理请求内的事务和连接。"""
+
+        # 工具运行使用流内单独创建的同步 Session。请求级异步 Session 更新会话时间，
+        # 两者各自清理，工具 Session 在流结束时关闭。
         sync_session = Session(engine)
         try:
             async for event in analysis_agent_service.stream(
@@ -181,6 +206,7 @@ async def stream_analysis_agent(
                 thread_id=thread_id,
                 checkpointer=checkpointer,
             ):
+                # 对客户端发出 done 前先提交会话更新时间，确保已确认完成的会话能按时间排序。
                 if event["event"] == "done":
                     conversation.updated_at = models.get_datetime_utc()
                     session.add(conversation)
@@ -190,6 +216,7 @@ async def stream_analysis_agent(
                     f"data: {json.dumps(event['data'], ensure_ascii=False)}\n\n"
                 )
         except asyncio.CancelledError:
+            # 此处回滚的是当前数据库事务。LangGraph 已写入的检查点可能仍会保留。
             logger.info("Analysis agent stream cancelled: thread_id=%s", thread_id)
             await session.rollback()
             raise
@@ -316,6 +343,7 @@ async def read_analysis_conversation_messages(
     if checkpoint_tuple is None:
         return {"data": [], "count": 0}
 
+    # 通过与实时分析相同的线程 ID 恢复已保存消息，再为每轮回复重建报告证据。
     raw_messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get(
         "messages", []
     )
