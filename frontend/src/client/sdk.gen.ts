@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { analysisAgentCreateAnalysisConversationData, analysisAgentCreateAnalysisConversationErrors, analysisAgentCreateAnalysisConversationResponses, analysisAgentDeleteAnalysisConversationData, analysisAgentDeleteAnalysisConversationErrors, analysisAgentDeleteAnalysisConversationResponses, analysisAgentListAnalysisConversationsData, analysisAgentListAnalysisConversationsResponses, analysisAgentReadAnalysisConversationMessagesData, analysisAgentReadAnalysisConversationMessagesErrors, analysisAgentReadAnalysisConversationMessagesResponses, analysisAgentRunAnalysisAgentData, analysisAgentRunAnalysisAgentErrors, analysisAgentRunAnalysisAgentResponses, analysisAgentStreamAnalysisAgentData, analysisAgentStreamAnalysisAgentErrors, analysisAgentStreamAnalysisAgentResponses, competitorAnalysisGetPriceChangeData, competitorAnalysisGetPriceChangeErrors, competitorAnalysisGetPriceChangeResponses, competitorAnalysisGetPriceGapData, competitorAnalysisGetPriceGapErrors, competitorAnalysisGetPriceGapResponses, competitorImportsDownloadTemplateData, competitorImportsDownloadTemplateResponses, competitorImportsImportCsvData, competitorImportsImportCsvErrors, competitorImportsImportCsvResponses, competitorImportsPreviewImportData, competitorImportsPreviewImportErrors, competitorImportsPreviewImportResponses, competitorImportsReadImportBatchesData, competitorImportsReadImportBatchesErrors, competitorImportsReadImportBatchesResponses, competitorProductsArchiveCompetitorProductEndpointData, competitorProductsArchiveCompetitorProductEndpointErrors, competitorProductsArchiveCompetitorProductEndpointResponses, competitorProductsCreateCompetitorProductEndpointData, competitorProductsCreateCompetitorProductEndpointErrors, competitorProductsCreateCompetitorProductEndpointResponses, competitorProductsCreateLinkEndpointData, competitorProductsCreateLinkEndpointErrors, competitorProductsCreateLinkEndpointResponses, competitorProductsGetCompetitorProductEndpointData, competitorProductsGetCompetitorProductEndpointErrors, competitorProductsGetCompetitorProductEndpointResponses, competitorProductsListCompetitorProductsData, competitorProductsListCompetitorProductsErrors, competitorProductsListCompetitorProductsResponses, competitorProductsListLinksData, competitorProductsListLinksErrors, competitorProductsListLinksResponses, competitorProductsRemoveLinkEndpointData, competitorProductsRemoveLinkEndpointErrors, competitorProductsRemoveLinkEndpointResponses, competitorProductsUpdateCompetitorProductEndpointData, competitorProductsUpdateCompetitorProductEndpointErrors, competitorProductsUpdateCompetitorProductEndpointResponses, competitorsArchiveCompetitorEndpointData, competitorsArchiveCompetitorEndpointErrors, competitorsArchiveCompetitorEndpointResponses, competitorsCreateCompetitorEndpointData, competitorsCreateCompetitorEndpointErrors, competitorsCreateCompetitorEndpointResponses, competitorsGetCompetitorEndpointData, competitorsGetCompetitorEndpointErrors, competitorsGetCompetitorEndpointResponses, competitorsListCompetitorsData, competitorsListCompetitorsErrors, competitorsListCompetitorsResponses, competitorSnapshotsListCompetitorSnapshotsData, competitorSnapshotsListCompetitorSnapshotsErrors, competitorSnapshotsListCompetitorSnapshotsResponses, competitorsUpdateCompetitorEndpointData, competitorsUpdateCompetitorEndpointErrors, competitorsUpdateCompetitorEndpointResponses, conversationsCreateConversationData, conversationsCreateConversationErrors, conversationsCreateConversationResponses, conversationsDeleteConversationData, conversationsDeleteConversationErrors, conversationsDeleteConversationResponses, conversationsReadConversationData, conversationsReadConversationErrors, conversationsReadConversationMessagesData, conversationsReadConversationMessagesErrors, conversationsReadConversationMessagesResponses, conversationsReadConversationResponses, conversationsReadConversationsData, conversationsReadConversationsErrors, conversationsReadConversationsResponses, conversationsUpdateConversationData, conversationsUpdateConversationErrors, conversationsUpdateConversationResponses, documentsProcessDocumentEndpointData, documentsProcessDocumentEndpointErrors, documentsProcessDocumentEndpointResponses, documentsReadDocumentChunksData, documentsReadDocumentChunksErrors, documentsReadDocumentChunksResponses, documentsReadDocumentData, documentsReadDocumentErrors, documentsReadDocumentResponses, documentsReadDocumentsData, documentsReadDocumentsErrors, documentsReadDocumentsResponses, documentsRemoveDocumentData, documentsRemoveDocumentErrors, documentsRemoveDocumentResponses, documentsUploadDocumentData, documentsUploadDocumentErrors, documentsUploadDocumentResponses, inventoryGetCurrentInventoryEndpointData, inventoryGetCurrentInventoryEndpointErrors, inventoryGetCurrentInventoryEndpointResponses, inventoryListInventoryHistoryEndpointData, inventoryListInventoryHistoryEndpointErrors, inventoryListInventoryHistoryEndpointResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, knowledgeBaseAgentRunKnowledgeBaseAgentData, knowledgeBaseAgentRunKnowledgeBaseAgentErrors, knowledgeBaseAgentRunKnowledgeBaseAgentResponses, knowledgeBaseAgentStreamKnowledgeBaseAgentData, knowledgeBaseAgentStreamKnowledgeBaseAgentErrors, knowledgeBaseAgentStreamKnowledgeBaseAgentResponses, knowledgeBaseAskKnowledgeBaseData, knowledgeBaseAskKnowledgeBaseErrors, knowledgeBaseAskKnowledgeBaseResponses, knowledgeBasesCreateKnowledgeBaseData, knowledgeBasesCreateKnowledgeBaseErrors, knowledgeBasesCreateKnowledgeBaseResponses, knowledgeBasesDeleteKnowledgeBaseData, knowledgeBasesDeleteKnowledgeBaseErrors, knowledgeBasesDeleteKnowledgeBaseResponses, knowledgeBaseSearchKnowledgeBaseData, knowledgeBaseSearchKnowledgeBaseErrors, knowledgeBaseSearchKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBaseData, knowledgeBasesReadKnowledgeBaseErrors, knowledgeBasesReadKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBasesData, knowledgeBasesReadKnowledgeBasesErrors, knowledgeBasesReadKnowledgeBasesResponses, knowledgeBasesUpdateKnowledgeBaseData, knowledgeBasesUpdateKnowledgeBaseErrors, knowledgeBasesUpdateKnowledgeBaseResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginLogoutData, loginLogoutResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, ordersGetOrderEndpointData, ordersGetOrderEndpointErrors, ordersGetOrderEndpointResponses, ordersListOrdersEndpointData, ordersListOrdersEndpointErrors, ordersListOrdersEndpointResponses, productMetricsListDailyMetricsEndpointData, productMetricsListDailyMetricsEndpointErrors, productMetricsListDailyMetricsEndpointResponses, productMetricsSummarizeDailyMetricsEndpointData, productMetricsSummarizeDailyMetricsEndpointErrors, productMetricsSummarizeDailyMetricsEndpointResponses, productsArchiveProductEndpointData, productsArchiveProductEndpointErrors, productsArchiveProductEndpointResponses, productsCreateProductEndpointData, productsCreateProductEndpointErrors, productsCreateProductEndpointResponses, productsGetProductEndpointData, productsGetProductEndpointErrors, productsGetProductEndpointResponses, productsListProductsData, productsListProductsErrors, productsListProductsResponses, productsUpdateProductEndpointData, productsUpdateProductEndpointErrors, productsUpdateProductEndpointResponses, promotionsGetPromotionEndpointData, promotionsGetPromotionEndpointErrors, promotionsGetPromotionEndpointResponses, promotionsListProductPromotionsEndpointData, promotionsListProductPromotionsEndpointErrors, promotionsListProductPromotionsEndpointResponses, promotionsListPromotionsEndpointData, promotionsListPromotionsEndpointErrors, promotionsListPromotionsEndpointResponses, salesPerformanceProductTrendEndpointData, salesPerformanceProductTrendEndpointErrors, salesPerformanceProductTrendEndpointResponses, salesPerformanceRankProductsEndpointData, salesPerformanceRankProductsEndpointErrors, salesPerformanceRankProductsEndpointResponses, salesPerformanceSalesSummaryEndpointData, salesPerformanceSalesSummaryEndpointErrors, salesPerformanceSalesSummaryEndpointResponses, salesStatsAggregateSalesEndpointData, salesStatsAggregateSalesEndpointErrors, salesStatsAggregateSalesEndpointResponses, salesStatsCompareSalesEndpointData, salesStatsCompareSalesEndpointErrors, salesStatsCompareSalesEndpointResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { alertsAcknowledgeAlertRouteData, alertsAcknowledgeAlertRouteErrors, alertsAcknowledgeAlertRouteResponses, alertsCreateAlertData, alertsCreateAlertErrors, alertsCreateAlertResponses, alertsCreateRecipientRouteData, alertsCreateRecipientRouteErrors, alertsCreateRecipientRouteResponses, alertsDeleteRecipientRouteData, alertsDeleteRecipientRouteErrors, alertsDeleteRecipientRouteResponses, alertsGetAlertRouteData, alertsGetAlertRouteErrors, alertsGetAlertRouteResponses, alertsListAlertsRouteData, alertsListAlertsRouteErrors, alertsListAlertsRouteResponses, alertsListRecipientsRouteData, alertsListRecipientsRouteResponses, alertsResolveAlertRouteData, alertsResolveAlertRouteErrors, alertsResolveAlertRouteResponses, analysisAgentCreateAnalysisConversationData, analysisAgentCreateAnalysisConversationErrors, analysisAgentCreateAnalysisConversationResponses, analysisAgentDeleteAnalysisConversationData, analysisAgentDeleteAnalysisConversationErrors, analysisAgentDeleteAnalysisConversationResponses, analysisAgentListAnalysisConversationsData, analysisAgentListAnalysisConversationsResponses, analysisAgentReadAnalysisConversationMessagesData, analysisAgentReadAnalysisConversationMessagesErrors, analysisAgentReadAnalysisConversationMessagesResponses, analysisAgentRunAnalysisAgentData, analysisAgentRunAnalysisAgentErrors, analysisAgentRunAnalysisAgentResponses, analysisAgentStreamAnalysisAgentData, analysisAgentStreamAnalysisAgentErrors, analysisAgentStreamAnalysisAgentResponses, approvalsApproveRequestEndpointData, approvalsApproveRequestEndpointErrors, approvalsApproveRequestEndpointResponses, approvalsCreateApprovalRequestEndpointData, approvalsCreateApprovalRequestEndpointErrors, approvalsCreateApprovalRequestEndpointResponses, approvalsExecuteRequestEndpointData, approvalsExecuteRequestEndpointErrors, approvalsExecuteRequestEndpointResponses, approvalsGetApprovalRequestEndpointData, approvalsGetApprovalRequestEndpointErrors, approvalsGetApprovalRequestEndpointResponses, approvalsListApprovalActionsEndpointData, approvalsListApprovalActionsEndpointErrors, approvalsListApprovalActionsEndpointResponses, approvalsListApprovalRequestsEndpointData, approvalsListApprovalRequestsEndpointErrors, approvalsListApprovalRequestsEndpointResponses, approvalsListExecutionsEndpointData, approvalsListExecutionsEndpointErrors, approvalsListExecutionsEndpointResponses, approvalsRejectRequestEndpointData, approvalsRejectRequestEndpointErrors, approvalsRejectRequestEndpointResponses, auditGetAuditLogEndpointData, auditGetAuditLogEndpointErrors, auditGetAuditLogEndpointResponses, auditListAuditLogsEndpointData, auditListAuditLogsEndpointErrors, auditListAuditLogsEndpointResponses, competitorAnalysisGetPriceChangeData, competitorAnalysisGetPriceChangeErrors, competitorAnalysisGetPriceChangeResponses, competitorAnalysisGetPriceGapData, competitorAnalysisGetPriceGapErrors, competitorAnalysisGetPriceGapResponses, competitorImportsDownloadTemplateData, competitorImportsDownloadTemplateResponses, competitorImportsImportCsvData, competitorImportsImportCsvErrors, competitorImportsImportCsvResponses, competitorImportsPreviewImportData, competitorImportsPreviewImportErrors, competitorImportsPreviewImportResponses, competitorImportsReadImportBatchesData, competitorImportsReadImportBatchesErrors, competitorImportsReadImportBatchesResponses, competitorProductsArchiveCompetitorProductEndpointData, competitorProductsArchiveCompetitorProductEndpointErrors, competitorProductsArchiveCompetitorProductEndpointResponses, competitorProductsCreateCompetitorProductEndpointData, competitorProductsCreateCompetitorProductEndpointErrors, competitorProductsCreateCompetitorProductEndpointResponses, competitorProductsCreateLinkEndpointData, competitorProductsCreateLinkEndpointErrors, competitorProductsCreateLinkEndpointResponses, competitorProductsGetCompetitorProductEndpointData, competitorProductsGetCompetitorProductEndpointErrors, competitorProductsGetCompetitorProductEndpointResponses, competitorProductsListCompetitorProductsData, competitorProductsListCompetitorProductsErrors, competitorProductsListCompetitorProductsResponses, competitorProductsListLinksData, competitorProductsListLinksErrors, competitorProductsListLinksResponses, competitorProductsRemoveLinkEndpointData, competitorProductsRemoveLinkEndpointErrors, competitorProductsRemoveLinkEndpointResponses, competitorProductsUpdateCompetitorProductEndpointData, competitorProductsUpdateCompetitorProductEndpointErrors, competitorProductsUpdateCompetitorProductEndpointResponses, competitorsArchiveCompetitorEndpointData, competitorsArchiveCompetitorEndpointErrors, competitorsArchiveCompetitorEndpointResponses, competitorsCreateCompetitorEndpointData, competitorsCreateCompetitorEndpointErrors, competitorsCreateCompetitorEndpointResponses, competitorsGetCompetitorEndpointData, competitorsGetCompetitorEndpointErrors, competitorsGetCompetitorEndpointResponses, competitorsListCompetitorsData, competitorsListCompetitorsErrors, competitorsListCompetitorsResponses, competitorSnapshotsListCompetitorSnapshotsData, competitorSnapshotsListCompetitorSnapshotsErrors, competitorSnapshotsListCompetitorSnapshotsResponses, competitorsUpdateCompetitorEndpointData, competitorsUpdateCompetitorEndpointErrors, competitorsUpdateCompetitorEndpointResponses, conversationsCreateConversationData, conversationsCreateConversationErrors, conversationsCreateConversationResponses, conversationsDeleteConversationData, conversationsDeleteConversationErrors, conversationsDeleteConversationResponses, conversationsReadConversationData, conversationsReadConversationErrors, conversationsReadConversationMessagesData, conversationsReadConversationMessagesErrors, conversationsReadConversationMessagesResponses, conversationsReadConversationResponses, conversationsReadConversationsData, conversationsReadConversationsErrors, conversationsReadConversationsResponses, conversationsUpdateConversationData, conversationsUpdateConversationErrors, conversationsUpdateConversationResponses, documentsProcessDocumentEndpointData, documentsProcessDocumentEndpointErrors, documentsProcessDocumentEndpointResponses, documentsReadDocumentChunksData, documentsReadDocumentChunksErrors, documentsReadDocumentChunksResponses, documentsReadDocumentData, documentsReadDocumentErrors, documentsReadDocumentResponses, documentsReadDocumentsData, documentsReadDocumentsErrors, documentsReadDocumentsResponses, documentsRemoveDocumentData, documentsRemoveDocumentErrors, documentsRemoveDocumentResponses, documentsUploadDocumentData, documentsUploadDocumentErrors, documentsUploadDocumentResponses, inventoryGetCurrentInventoryEndpointData, inventoryGetCurrentInventoryEndpointErrors, inventoryGetCurrentInventoryEndpointResponses, inventoryListInventoryHistoryEndpointData, inventoryListInventoryHistoryEndpointErrors, inventoryListInventoryHistoryEndpointResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, knowledgeBaseAgentRunKnowledgeBaseAgentData, knowledgeBaseAgentRunKnowledgeBaseAgentErrors, knowledgeBaseAgentRunKnowledgeBaseAgentResponses, knowledgeBaseAgentStreamKnowledgeBaseAgentData, knowledgeBaseAgentStreamKnowledgeBaseAgentErrors, knowledgeBaseAgentStreamKnowledgeBaseAgentResponses, knowledgeBaseAskKnowledgeBaseData, knowledgeBaseAskKnowledgeBaseErrors, knowledgeBaseAskKnowledgeBaseResponses, knowledgeBasesCreateKnowledgeBaseData, knowledgeBasesCreateKnowledgeBaseErrors, knowledgeBasesCreateKnowledgeBaseResponses, knowledgeBasesDeleteKnowledgeBaseData, knowledgeBasesDeleteKnowledgeBaseErrors, knowledgeBasesDeleteKnowledgeBaseResponses, knowledgeBaseSearchKnowledgeBaseData, knowledgeBaseSearchKnowledgeBaseErrors, knowledgeBaseSearchKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBaseData, knowledgeBasesReadKnowledgeBaseErrors, knowledgeBasesReadKnowledgeBaseResponses, knowledgeBasesReadKnowledgeBasesData, knowledgeBasesReadKnowledgeBasesErrors, knowledgeBasesReadKnowledgeBasesResponses, knowledgeBasesUpdateKnowledgeBaseData, knowledgeBasesUpdateKnowledgeBaseErrors, knowledgeBasesUpdateKnowledgeBaseResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginLogoutData, loginLogoutResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, monitoringTasksCreateMonitoringTaskData, monitoringTasksCreateMonitoringTaskErrors, monitoringTasksCreateMonitoringTaskResponses, monitoringTasksDeleteMonitoringTaskData, monitoringTasksDeleteMonitoringTaskErrors, monitoringTasksDeleteMonitoringTaskResponses, monitoringTasksGetMonitoringTaskData, monitoringTasksGetMonitoringTaskErrors, monitoringTasksGetMonitoringTaskResponses, monitoringTasksListMonitoringTaskRunsData, monitoringTasksListMonitoringTaskRunsErrors, monitoringTasksListMonitoringTaskRunsResponses, monitoringTasksListMonitoringTasksData, monitoringTasksListMonitoringTasksErrors, monitoringTasksListMonitoringTasksResponses, monitoringTasksPauseMonitoringTaskData, monitoringTasksPauseMonitoringTaskErrors, monitoringTasksPauseMonitoringTaskResponses, monitoringTasksResumeMonitoringTaskData, monitoringTasksResumeMonitoringTaskErrors, monitoringTasksResumeMonitoringTaskResponses, monitoringTasksUpdateMonitoringTaskData, monitoringTasksUpdateMonitoringTaskErrors, monitoringTasksUpdateMonitoringTaskResponses, ordersGetOrderEndpointData, ordersGetOrderEndpointErrors, ordersGetOrderEndpointResponses, ordersListOrdersEndpointData, ordersListOrdersEndpointErrors, ordersListOrdersEndpointResponses, productMetricsListDailyMetricsEndpointData, productMetricsListDailyMetricsEndpointErrors, productMetricsListDailyMetricsEndpointResponses, productMetricsSummarizeDailyMetricsEndpointData, productMetricsSummarizeDailyMetricsEndpointErrors, productMetricsSummarizeDailyMetricsEndpointResponses, productsArchiveProductEndpointData, productsArchiveProductEndpointErrors, productsArchiveProductEndpointResponses, productsCreateProductEndpointData, productsCreateProductEndpointErrors, productsCreateProductEndpointResponses, productsGetProductEndpointData, productsGetProductEndpointErrors, productsGetProductEndpointResponses, productsListProductsData, productsListProductsErrors, productsListProductsResponses, productsUpdateProductEndpointData, productsUpdateProductEndpointErrors, productsUpdateProductEndpointResponses, promotionsGetPromotionEndpointData, promotionsGetPromotionEndpointErrors, promotionsGetPromotionEndpointResponses, promotionsListProductPromotionsEndpointData, promotionsListProductPromotionsEndpointErrors, promotionsListProductPromotionsEndpointResponses, promotionsListPromotionsEndpointData, promotionsListPromotionsEndpointErrors, promotionsListPromotionsEndpointResponses, salesPerformanceProductTrendEndpointData, salesPerformanceProductTrendEndpointErrors, salesPerformanceProductTrendEndpointResponses, salesPerformanceRankProductsEndpointData, salesPerformanceRankProductsEndpointErrors, salesPerformanceRankProductsEndpointResponses, salesPerformanceSalesSummaryEndpointData, salesPerformanceSalesSummaryEndpointErrors, salesPerformanceSalesSummaryEndpointResponses, salesStatsAggregateSalesEndpointData, salesStatsAggregateSalesEndpointErrors, salesStatsAggregateSalesEndpointResponses, salesStatsCompareSalesEndpointData, salesStatsCompareSalesEndpointErrors, salesStatsCompareSalesEndpointResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -1324,6 +1324,362 @@ export class AnalysisAgentService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/agent/analysis/conversations/{conversation_id}/messages',
+            ...options
+        });
+    }
+}
+
+export class ApprovalsService {
+    /**
+     * List Approval Requests Endpoint
+     */
+    public static listApprovalRequestsEndpoint<ThrowOnError extends boolean = true>(options?: Options<approvalsListApprovalRequestsEndpointData, ThrowOnError>) {
+        return (options?.client ?? client).get<approvalsListApprovalRequestsEndpointResponses, approvalsListApprovalRequestsEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approvals/requests',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Approval Request Endpoint
+     */
+    public static createApprovalRequestEndpoint<ThrowOnError extends boolean = true>(options: Options<approvalsCreateApprovalRequestEndpointData, ThrowOnError>) {
+        return (options.client ?? client).post<approvalsCreateApprovalRequestEndpointResponses, approvalsCreateApprovalRequestEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approvals/requests',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get Approval Request Endpoint
+     */
+    public static getApprovalRequestEndpoint<ThrowOnError extends boolean = true>(options: Options<approvalsGetApprovalRequestEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<approvalsGetApprovalRequestEndpointResponses, approvalsGetApprovalRequestEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approvals/requests/{request_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * List Approval Actions Endpoint
+     */
+    public static listApprovalActionsEndpoint<ThrowOnError extends boolean = true>(options: Options<approvalsListApprovalActionsEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<approvalsListApprovalActionsEndpointResponses, approvalsListApprovalActionsEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approvals/requests/{request_id}/actions',
+            ...options
+        });
+    }
+    
+    /**
+     * Approve Request Endpoint
+     */
+    public static approveRequestEndpoint<ThrowOnError extends boolean = true>(options: Options<approvalsApproveRequestEndpointData, ThrowOnError>) {
+        return (options.client ?? client).post<approvalsApproveRequestEndpointResponses, approvalsApproveRequestEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approvals/requests/{request_id}/approve',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Reject Request Endpoint
+     */
+    public static rejectRequestEndpoint<ThrowOnError extends boolean = true>(options: Options<approvalsRejectRequestEndpointData, ThrowOnError>) {
+        return (options.client ?? client).post<approvalsRejectRequestEndpointResponses, approvalsRejectRequestEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approvals/requests/{request_id}/reject',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Execute Request Endpoint
+     *
+     * 执行已批准的请求。请求人本人与审批人都可以触发，均落审计。
+     */
+    public static executeRequestEndpoint<ThrowOnError extends boolean = true>(options: Options<approvalsExecuteRequestEndpointData, ThrowOnError>) {
+        return (options.client ?? client).post<approvalsExecuteRequestEndpointResponses, approvalsExecuteRequestEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approvals/requests/{request_id}/execute',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * List Executions Endpoint
+     */
+    public static listExecutionsEndpoint<ThrowOnError extends boolean = true>(options: Options<approvalsListExecutionsEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<approvalsListExecutionsEndpointResponses, approvalsListExecutionsEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/approvals/requests/{request_id}/executions',
+            ...options
+        });
+    }
+}
+
+export class AuditService {
+    /**
+     * List Audit Logs Endpoint
+     */
+    public static listAuditLogsEndpoint<ThrowOnError extends boolean = true>(options?: Options<auditListAuditLogsEndpointData, ThrowOnError>) {
+        return (options?.client ?? client).get<auditListAuditLogsEndpointResponses, auditListAuditLogsEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/audit/logs',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Audit Log Endpoint
+     */
+    public static getAuditLogEndpoint<ThrowOnError extends boolean = true>(options: Options<auditGetAuditLogEndpointData, ThrowOnError>) {
+        return (options.client ?? client).get<auditGetAuditLogEndpointResponses, auditGetAuditLogEndpointErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/audit/logs/{log_id}',
+            ...options
+        });
+    }
+}
+
+export class MonitoringTasksService {
+    /**
+     * List Monitoring Tasks
+     */
+    public static tasksListMonitoringTasks<ThrowOnError extends boolean = true>(options?: Options<monitoringTasksListMonitoringTasksData, ThrowOnError>) {
+        return (options?.client ?? client).get<monitoringTasksListMonitoringTasksResponses, monitoringTasksListMonitoringTasksErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/monitoring-tasks',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Monitoring Task
+     */
+    public static tasksCreateMonitoringTask<ThrowOnError extends boolean = true>(options: Options<monitoringTasksCreateMonitoringTaskData, ThrowOnError>) {
+        return (options.client ?? client).post<monitoringTasksCreateMonitoringTaskResponses, monitoringTasksCreateMonitoringTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/monitoring-tasks',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete Monitoring Task
+     */
+    public static tasksDeleteMonitoringTask<ThrowOnError extends boolean = true>(options: Options<monitoringTasksDeleteMonitoringTaskData, ThrowOnError>) {
+        return (options.client ?? client).delete<monitoringTasksDeleteMonitoringTaskResponses, monitoringTasksDeleteMonitoringTaskErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/monitoring-tasks/{task_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Monitoring Task
+     */
+    public static tasksGetMonitoringTask<ThrowOnError extends boolean = true>(options: Options<monitoringTasksGetMonitoringTaskData, ThrowOnError>) {
+        return (options.client ?? client).get<monitoringTasksGetMonitoringTaskResponses, monitoringTasksGetMonitoringTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/monitoring-tasks/{task_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Update Monitoring Task
+     */
+    public static tasksUpdateMonitoringTask<ThrowOnError extends boolean = true>(options: Options<monitoringTasksUpdateMonitoringTaskData, ThrowOnError>) {
+        return (options.client ?? client).patch<monitoringTasksUpdateMonitoringTaskResponses, monitoringTasksUpdateMonitoringTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/monitoring-tasks/{task_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Pause Monitoring Task
+     */
+    public static tasksPauseMonitoringTask<ThrowOnError extends boolean = true>(options: Options<monitoringTasksPauseMonitoringTaskData, ThrowOnError>) {
+        return (options.client ?? client).post<monitoringTasksPauseMonitoringTaskResponses, monitoringTasksPauseMonitoringTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/monitoring-tasks/{task_id}/pause',
+            ...options
+        });
+    }
+    
+    /**
+     * Resume Monitoring Task
+     */
+    public static tasksResumeMonitoringTask<ThrowOnError extends boolean = true>(options: Options<monitoringTasksResumeMonitoringTaskData, ThrowOnError>) {
+        return (options.client ?? client).post<monitoringTasksResumeMonitoringTaskResponses, monitoringTasksResumeMonitoringTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/monitoring-tasks/{task_id}/resume',
+            ...options
+        });
+    }
+    
+    /**
+     * List Monitoring Task Runs
+     */
+    public static tasksListMonitoringTaskRuns<ThrowOnError extends boolean = true>(options: Options<monitoringTasksListMonitoringTaskRunsData, ThrowOnError>) {
+        return (options.client ?? client).get<monitoringTasksListMonitoringTaskRunsResponses, monitoringTasksListMonitoringTaskRunsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/monitoring-tasks/{task_id}/runs',
+            ...options
+        });
+    }
+}
+
+export class AlertsService {
+    /**
+     * List Alerts Route
+     */
+    public static listAlertsRoute<ThrowOnError extends boolean = true>(options?: Options<alertsListAlertsRouteData, ThrowOnError>) {
+        return (options?.client ?? client).get<alertsListAlertsRouteResponses, alertsListAlertsRouteErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/alerts',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Alert
+     *
+     * 触发告警（仅 superuser；调度器走内部 Service 调用）。
+     *
+     * 告警归属监控任务所有者，而非触发操作的 superuser。
+     */
+    public static createAlert<ThrowOnError extends boolean = true>(options: Options<alertsCreateAlertData, ThrowOnError>) {
+        return (options.client ?? client).post<alertsCreateAlertResponses, alertsCreateAlertErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/alerts',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Get Alert Route
+     */
+    public static getAlertRoute<ThrowOnError extends boolean = true>(options: Options<alertsGetAlertRouteData, ThrowOnError>) {
+        return (options.client ?? client).get<alertsGetAlertRouteResponses, alertsGetAlertRouteErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/alerts/{alert_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * Acknowledge Alert Route
+     */
+    public static acknowledgeAlertRoute<ThrowOnError extends boolean = true>(options: Options<alertsAcknowledgeAlertRouteData, ThrowOnError>) {
+        return (options.client ?? client).post<alertsAcknowledgeAlertRouteResponses, alertsAcknowledgeAlertRouteErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/alerts/{alert_id}/acknowledge',
+            ...options
+        });
+    }
+    
+    /**
+     * Resolve Alert Route
+     */
+    public static resolveAlertRoute<ThrowOnError extends boolean = true>(options: Options<alertsResolveAlertRouteData, ThrowOnError>) {
+        return (options.client ?? client).post<alertsResolveAlertRouteResponses, alertsResolveAlertRouteErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/alerts/{alert_id}/resolve',
+            ...options
+        });
+    }
+    
+    /**
+     * List Recipients Route
+     */
+    public static listRecipientsRoute<ThrowOnError extends boolean = true>(options?: Options<alertsListRecipientsRouteData, ThrowOnError>) {
+        return (options?.client ?? client).get<alertsListRecipientsRouteResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/notification-recipients',
+            ...options
+        });
+    }
+    
+    /**
+     * Create Recipient Route
+     */
+    public static createRecipientRoute<ThrowOnError extends boolean = true>(options: Options<alertsCreateRecipientRouteData, ThrowOnError>) {
+        return (options.client ?? client).post<alertsCreateRecipientRouteResponses, alertsCreateRecipientRouteErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/notification-recipients',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+    
+    /**
+     * Delete Recipient Route
+     */
+    public static deleteRecipientRoute<ThrowOnError extends boolean = true>(options: Options<alertsDeleteRecipientRouteData, ThrowOnError>) {
+        return (options.client ?? client).delete<alertsDeleteRecipientRouteResponses, alertsDeleteRecipientRouteErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/notification-recipients/{recipient_id}',
             ...options
         });
     }

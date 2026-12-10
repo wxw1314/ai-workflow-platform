@@ -77,6 +77,101 @@ export type AggregateSales = {
 };
 
 /**
+ * AlertCreate
+ */
+export type AlertCreate = {
+    /**
+     * Task Id
+     */
+    task_id: string;
+    /**
+     * Rule Key
+     */
+    rule_key: string;
+    severity: AlertSeverity;
+    /**
+     * Evidence
+     */
+    evidence?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * AlertPublic
+ */
+export type AlertPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Task Id
+     */
+    task_id: string;
+    /**
+     * Rule Key
+     */
+    rule_key: string;
+    severity: AlertSeverity;
+    status: AlertStatus;
+    /**
+     * Evidence
+     */
+    evidence: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Occurrence Count
+     */
+    occurrence_count: number;
+    /**
+     * Last Seen At
+     */
+    last_seen_at: string;
+    /**
+     * Acknowledged At
+     */
+    acknowledged_at: string | null;
+    /**
+     * Resolved At
+     */
+    resolved_at: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * AlertSeverity
+ */
+export type AlertSeverity = 'info' | 'warning' | 'critical';
+
+/**
+ * AlertStatus
+ */
+export type AlertStatus = 'open' | 'acknowledged' | 'resolved';
+
+/**
+ * AlertsPublic
+ */
+export type AlertsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AlertPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * AmountTotal
  */
 export type AmountTotal = {
@@ -166,6 +261,295 @@ export type AnalysisConversationsPublic = {
      * Data
      */
     data: Array<AnalysisConversationPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * ApprovalActionKind
+ *
+ * 审批动作日志的事件类型（approval_actions.kind）。
+ */
+export type ApprovalActionKind = 'submit' | 'approve' | 'reject' | 'expire' | 'begin_execution' | 'succeed' | 'fail';
+
+/**
+ * ApprovalActionPublic
+ */
+export type ApprovalActionPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Request Id
+     */
+    request_id: string;
+    /**
+     * Actor Id
+     */
+    actor_id: string | null;
+    kind: ApprovalActionKind;
+    from_status: ApprovalStatus | null;
+    to_status: ApprovalStatus;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Payload Hash
+     */
+    payload_hash: string;
+    /**
+     * Self Approved
+     */
+    self_approved: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * ApprovalActionType
+ *
+ * 被审批的业务动作。
+ */
+export type ApprovalActionType = 'price_adjust' | 'promotion_publish';
+
+/**
+ * ApprovalActionsPublic
+ */
+export type ApprovalActionsPublic = {
+    /**
+     * Data
+     */
+    data: Array<ApprovalActionPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * ApprovalApproveRequest
+ */
+export type ApprovalApproveRequest = {
+    /**
+     * Reason
+     */
+    reason?: string | null;
+};
+
+/**
+ * ApprovalPayload
+ *
+ * 变更前后值。规范化由 service 层完成，这里只做结构校验。
+ */
+export type ApprovalPayload = {
+    /**
+     * Before
+     */
+    before?: {
+        [key: string]: unknown;
+    };
+    /**
+     * After
+     */
+    after?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Note
+     */
+    note?: string | null;
+};
+
+/**
+ * ApprovalRejectRequest
+ */
+export type ApprovalRejectRequest = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * ApprovalRequestCreate
+ *
+ * 创建审批请求。payload 一旦落库不可修改，变更需新建请求。
+ */
+export type ApprovalRequestCreate = {
+    action_type: ApprovalActionType;
+    target_type: ApprovalTargetType;
+    /**
+     * Target Id
+     */
+    target_id: string;
+    payload: ApprovalPayload;
+    /**
+     * Expires At
+     */
+    expires_at?: string | null;
+};
+
+/**
+ * ApprovalRequestPublic
+ */
+export type ApprovalRequestPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Requester Id
+     */
+    requester_id: string;
+    /**
+     * Approver Id
+     */
+    approver_id: string | null;
+    action_type: ApprovalActionType;
+    target_type: ApprovalTargetType;
+    /**
+     * Target Id
+     */
+    target_id: string;
+    /**
+     * Payload
+     */
+    payload: {
+        [key: string]: unknown;
+    };
+    /**
+     * Payload Hash
+     */
+    payload_hash: string;
+    status: ApprovalStatus;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Decided At
+     */
+    decided_at: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * ApprovalRequestsPublic
+ */
+export type ApprovalRequestsPublic = {
+    /**
+     * Data
+     */
+    data: Array<ApprovalRequestPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * ApprovalStatus
+ *
+ * 审批请求状态；与 approval_requests.status 的 CHECK 值一致。
+ */
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired' | 'executing' | 'succeeded' | 'failed';
+
+/**
+ * ApprovalTargetType
+ *
+ * 被审批的业务对象类型。
+ */
+export type ApprovalTargetType = 'product' | 'promotion';
+
+/**
+ * AuditLogPublic
+ */
+export type AuditLogPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Actor Id
+     */
+    actor_id: string | null;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Resource Type
+     */
+    resource_type: string;
+    /**
+     * Resource Id
+     */
+    resource_id: string;
+    /**
+     * Result
+     */
+    result: string;
+    /**
+     * Error Category
+     */
+    error_category: string | null;
+    /**
+     * Error Message
+     */
+    error_message: string | null;
+    /**
+     * Summary
+     */
+    summary: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * AuditLogsPublic
+ */
+export type AuditLogsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AuditLogPublic>;
     /**
      * Count
      */
@@ -993,6 +1377,113 @@ export type DocumentsPublic = {
 };
 
 /**
+ * ExecutionCreate
+ *
+ * 执行请求体；幂等键省略时按审批请求 id 生成。
+ */
+export type ExecutionCreate = {
+    /**
+     * Idempotency Key
+     */
+    idempotency_key?: string | null;
+    /**
+     * Adapter Key
+     */
+    adapter_key?: string | null;
+};
+
+/**
+ * ExecutionPublic
+ */
+export type ExecutionPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Request Id
+     */
+    request_id: string;
+    /**
+     * Idempotency Key
+     */
+    idempotency_key: string;
+    /**
+     * Adapter Key
+     */
+    adapter_key: string;
+    status: ExecutionStatus;
+    /**
+     * Attempt
+     */
+    attempt: number;
+    /**
+     * External Ref
+     */
+    external_ref: string | null;
+    /**
+     * Request Summary
+     */
+    request_summary: {
+        [key: string]: unknown;
+    };
+    /**
+     * Response Summary
+     */
+    response_summary: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Error Code
+     */
+    error_code: string | null;
+    /**
+     * Error Message
+     */
+    error_message: string | null;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * ExecutionStatus
+ *
+ * 执行记录状态（action_executions.status）。
+ *
+ * unknown 表示第三方结果不确定（超时/连接中断），必须先查询再决定，
+ * 不允许自动重新提交；审批状态此时停在 executing。
+ */
+export type ExecutionStatus = 'running' | 'succeeded' | 'failed' | 'unknown';
+
+/**
+ * ExecutionsPublic
+ */
+export type ExecutionsPublic = {
+    /**
+     * Data
+     */
+    data: Array<ExecutionPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -1352,6 +1843,179 @@ export type MetricsSummaryPublic = {
 };
 
 /**
+ * MonitoringTaskCreate
+ */
+export type MonitoringTaskCreate = {
+    task_type: MonitoringTaskType;
+    /**
+     * Target Id
+     */
+    target_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Frequency Minutes
+     */
+    frequency_minutes: number;
+    /**
+     * Threshold Config
+     */
+    threshold_config?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * MonitoringTaskPublic
+ */
+export type MonitoringTaskPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    task_type: MonitoringTaskType;
+    /**
+     * Target Id
+     */
+    target_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    status: MonitoringTaskStatus;
+    /**
+     * Frequency Minutes
+     */
+    frequency_minutes: number;
+    /**
+     * Threshold Config
+     */
+    threshold_config: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Config Version
+     */
+    config_version: number;
+    /**
+     * Last Run At
+     */
+    last_run_at: string | null;
+    /**
+     * Next Run At
+     */
+    next_run_at: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * MonitoringTaskRunPublic
+ */
+export type MonitoringTaskRunPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Task Id
+     */
+    task_id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    status: MonitoringTaskRunStatus;
+    /**
+     * Triggered At
+     */
+    triggered_at: string;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Result Summary
+     */
+    result_summary: string | null;
+};
+
+/**
+ * MonitoringTaskRunStatus
+ */
+export type MonitoringTaskRunStatus = 'running' | 'succeeded' | 'failed' | 'skipped';
+
+/**
+ * MonitoringTaskRunsPublic
+ */
+export type MonitoringTaskRunsPublic = {
+    /**
+     * Data
+     */
+    data: Array<MonitoringTaskRunPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * MonitoringTaskStatus
+ */
+export type MonitoringTaskStatus = 'active' | 'paused';
+
+/**
+ * MonitoringTaskType
+ */
+export type MonitoringTaskType = 'price_monitor' | 'metric_monitor';
+
+/**
+ * MonitoringTaskUpdate
+ */
+export type MonitoringTaskUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Frequency Minutes
+     */
+    frequency_minutes?: number | null;
+    /**
+     * Threshold Config
+     */
+    threshold_config?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * MonitoringTasksPublic
+ */
+export type MonitoringTasksPublic = {
+    /**
+     * Data
+     */
+    data: Array<MonitoringTaskPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * NewPassword
  */
 export type NewPassword = {
@@ -1364,6 +2028,11 @@ export type NewPassword = {
      */
     new_password: string;
 };
+
+/**
+ * NotificationChannel
+ */
+export type NotificationChannel = 'in_app' | 'simulated';
 
 /**
  * OrderDetailPublic
@@ -2167,6 +2836,44 @@ export type PromotionsPublic = {
 };
 
 /**
+ * RecipientCreate
+ */
+export type RecipientCreate = {
+    channel: NotificationChannel;
+    /**
+     * Address
+     */
+    address: string;
+};
+
+/**
+ * RecipientPublic
+ */
+export type RecipientPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    channel: NotificationChannel;
+    /**
+     * Address
+     */
+    address: string;
+    /**
+     * Is Active
+     */
+    is_active: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
  * RetrievedChunkPublic
  */
 export type RetrievedChunkPublic = {
@@ -2401,6 +3108,10 @@ export type UserCreate = {
      */
     is_superuser?: boolean;
     /**
+     * Is Approver
+     */
+    is_approver?: boolean;
+    /**
      * Full Name
      */
     full_name?: string | null;
@@ -2426,6 +3137,10 @@ export type UserPublic = {
      * Is Superuser
      */
     is_superuser?: boolean;
+    /**
+     * Is Approver
+     */
+    is_approver?: boolean;
     /**
      * Full Name
      */
@@ -2474,6 +3189,10 @@ export type UserUpdate = {
      * Is Superuser
      */
     is_superuser?: boolean | null;
+    /**
+     * Is Approver
+     */
+    is_approver?: boolean | null;
     /**
      * Full Name
      */
@@ -5385,3 +6104,814 @@ export type analysisAgentReadAnalysisConversationMessagesResponses = {
      */
     200: unknown;
 };
+
+export type approvalsListApprovalRequestsEndpointData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: ApprovalStatus | null;
+        /**
+         * Owner Id
+         */
+        owner_id?: string | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/approvals/requests';
+};
+
+export type approvalsListApprovalRequestsEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type approvalsListApprovalRequestsEndpointError = approvalsListApprovalRequestsEndpointErrors[keyof approvalsListApprovalRequestsEndpointErrors];
+
+export type approvalsListApprovalRequestsEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApprovalRequestsPublic;
+};
+
+export type approvalsListApprovalRequestsEndpointResponse = approvalsListApprovalRequestsEndpointResponses[keyof approvalsListApprovalRequestsEndpointResponses];
+
+export type approvalsCreateApprovalRequestEndpointData = {
+    body: ApprovalRequestCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/approvals/requests';
+};
+
+export type approvalsCreateApprovalRequestEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type approvalsCreateApprovalRequestEndpointError = approvalsCreateApprovalRequestEndpointErrors[keyof approvalsCreateApprovalRequestEndpointErrors];
+
+export type approvalsCreateApprovalRequestEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    201: ApprovalRequestPublic;
+};
+
+export type approvalsCreateApprovalRequestEndpointResponse = approvalsCreateApprovalRequestEndpointResponses[keyof approvalsCreateApprovalRequestEndpointResponses];
+
+export type approvalsGetApprovalRequestEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/api/v1/approvals/requests/{request_id}';
+};
+
+export type approvalsGetApprovalRequestEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type approvalsGetApprovalRequestEndpointError = approvalsGetApprovalRequestEndpointErrors[keyof approvalsGetApprovalRequestEndpointErrors];
+
+export type approvalsGetApprovalRequestEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApprovalRequestPublic;
+};
+
+export type approvalsGetApprovalRequestEndpointResponse = approvalsGetApprovalRequestEndpointResponses[keyof approvalsGetApprovalRequestEndpointResponses];
+
+export type approvalsListApprovalActionsEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/api/v1/approvals/requests/{request_id}/actions';
+};
+
+export type approvalsListApprovalActionsEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type approvalsListApprovalActionsEndpointError = approvalsListApprovalActionsEndpointErrors[keyof approvalsListApprovalActionsEndpointErrors];
+
+export type approvalsListApprovalActionsEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApprovalActionsPublic;
+};
+
+export type approvalsListApprovalActionsEndpointResponse = approvalsListApprovalActionsEndpointResponses[keyof approvalsListApprovalActionsEndpointResponses];
+
+export type approvalsApproveRequestEndpointData = {
+    /**
+     * Data
+     */
+    body?: ApprovalApproveRequest | null;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/api/v1/approvals/requests/{request_id}/approve';
+};
+
+export type approvalsApproveRequestEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type approvalsApproveRequestEndpointError = approvalsApproveRequestEndpointErrors[keyof approvalsApproveRequestEndpointErrors];
+
+export type approvalsApproveRequestEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApprovalRequestPublic;
+};
+
+export type approvalsApproveRequestEndpointResponse = approvalsApproveRequestEndpointResponses[keyof approvalsApproveRequestEndpointResponses];
+
+export type approvalsRejectRequestEndpointData = {
+    body: ApprovalRejectRequest;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/api/v1/approvals/requests/{request_id}/reject';
+};
+
+export type approvalsRejectRequestEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type approvalsRejectRequestEndpointError = approvalsRejectRequestEndpointErrors[keyof approvalsRejectRequestEndpointErrors];
+
+export type approvalsRejectRequestEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApprovalRequestPublic;
+};
+
+export type approvalsRejectRequestEndpointResponse = approvalsRejectRequestEndpointResponses[keyof approvalsRejectRequestEndpointResponses];
+
+export type approvalsExecuteRequestEndpointData = {
+    /**
+     * Data
+     */
+    body?: ExecutionCreate | null;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/api/v1/approvals/requests/{request_id}/execute';
+};
+
+export type approvalsExecuteRequestEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type approvalsExecuteRequestEndpointError = approvalsExecuteRequestEndpointErrors[keyof approvalsExecuteRequestEndpointErrors];
+
+export type approvalsExecuteRequestEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    201: ExecutionPublic;
+};
+
+export type approvalsExecuteRequestEndpointResponse = approvalsExecuteRequestEndpointResponses[keyof approvalsExecuteRequestEndpointResponses];
+
+export type approvalsListExecutionsEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/api/v1/approvals/requests/{request_id}/executions';
+};
+
+export type approvalsListExecutionsEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type approvalsListExecutionsEndpointError = approvalsListExecutionsEndpointErrors[keyof approvalsListExecutionsEndpointErrors];
+
+export type approvalsListExecutionsEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: ExecutionsPublic;
+};
+
+export type approvalsListExecutionsEndpointResponse = approvalsListExecutionsEndpointResponses[keyof approvalsListExecutionsEndpointResponses];
+
+export type auditListAuditLogsEndpointData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Owner Id
+         */
+        owner_id?: string | null;
+        /**
+         * Action
+         */
+        action?: string | null;
+        /**
+         * Resource Type
+         */
+        resource_type?: string | null;
+        /**
+         * Request Id
+         */
+        request_id?: string | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/audit/logs';
+};
+
+export type auditListAuditLogsEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type auditListAuditLogsEndpointError = auditListAuditLogsEndpointErrors[keyof auditListAuditLogsEndpointErrors];
+
+export type auditListAuditLogsEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: AuditLogsPublic;
+};
+
+export type auditListAuditLogsEndpointResponse = auditListAuditLogsEndpointResponses[keyof auditListAuditLogsEndpointResponses];
+
+export type auditGetAuditLogEndpointData = {
+    body?: never;
+    path: {
+        /**
+         * Log Id
+         */
+        log_id: string;
+    };
+    query?: never;
+    url: '/api/v1/audit/logs/{log_id}';
+};
+
+export type auditGetAuditLogEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type auditGetAuditLogEndpointError = auditGetAuditLogEndpointErrors[keyof auditGetAuditLogEndpointErrors];
+
+export type auditGetAuditLogEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: AuditLogPublic;
+};
+
+export type auditGetAuditLogEndpointResponse = auditGetAuditLogEndpointResponses[keyof auditGetAuditLogEndpointResponses];
+
+export type monitoringTasksListMonitoringTasksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: MonitoringTaskStatus | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/monitoring-tasks';
+};
+
+export type monitoringTasksListMonitoringTasksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type monitoringTasksListMonitoringTasksError = monitoringTasksListMonitoringTasksErrors[keyof monitoringTasksListMonitoringTasksErrors];
+
+export type monitoringTasksListMonitoringTasksResponses = {
+    /**
+     * Successful Response
+     */
+    200: MonitoringTasksPublic;
+};
+
+export type monitoringTasksListMonitoringTasksResponse = monitoringTasksListMonitoringTasksResponses[keyof monitoringTasksListMonitoringTasksResponses];
+
+export type monitoringTasksCreateMonitoringTaskData = {
+    body: MonitoringTaskCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/monitoring-tasks';
+};
+
+export type monitoringTasksCreateMonitoringTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type monitoringTasksCreateMonitoringTaskError = monitoringTasksCreateMonitoringTaskErrors[keyof monitoringTasksCreateMonitoringTaskErrors];
+
+export type monitoringTasksCreateMonitoringTaskResponses = {
+    /**
+     * Successful Response
+     */
+    201: MonitoringTaskPublic;
+};
+
+export type monitoringTasksCreateMonitoringTaskResponse = monitoringTasksCreateMonitoringTaskResponses[keyof monitoringTasksCreateMonitoringTaskResponses];
+
+export type monitoringTasksDeleteMonitoringTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/monitoring-tasks/{task_id}';
+};
+
+export type monitoringTasksDeleteMonitoringTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type monitoringTasksDeleteMonitoringTaskError = monitoringTasksDeleteMonitoringTaskErrors[keyof monitoringTasksDeleteMonitoringTaskErrors];
+
+export type monitoringTasksDeleteMonitoringTaskResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type monitoringTasksDeleteMonitoringTaskResponse = monitoringTasksDeleteMonitoringTaskResponses[keyof monitoringTasksDeleteMonitoringTaskResponses];
+
+export type monitoringTasksGetMonitoringTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/monitoring-tasks/{task_id}';
+};
+
+export type monitoringTasksGetMonitoringTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type monitoringTasksGetMonitoringTaskError = monitoringTasksGetMonitoringTaskErrors[keyof monitoringTasksGetMonitoringTaskErrors];
+
+export type monitoringTasksGetMonitoringTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: MonitoringTaskPublic;
+};
+
+export type monitoringTasksGetMonitoringTaskResponse = monitoringTasksGetMonitoringTaskResponses[keyof monitoringTasksGetMonitoringTaskResponses];
+
+export type monitoringTasksUpdateMonitoringTaskData = {
+    body: MonitoringTaskUpdate;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/monitoring-tasks/{task_id}';
+};
+
+export type monitoringTasksUpdateMonitoringTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type monitoringTasksUpdateMonitoringTaskError = monitoringTasksUpdateMonitoringTaskErrors[keyof monitoringTasksUpdateMonitoringTaskErrors];
+
+export type monitoringTasksUpdateMonitoringTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: MonitoringTaskPublic;
+};
+
+export type monitoringTasksUpdateMonitoringTaskResponse = monitoringTasksUpdateMonitoringTaskResponses[keyof monitoringTasksUpdateMonitoringTaskResponses];
+
+export type monitoringTasksPauseMonitoringTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/monitoring-tasks/{task_id}/pause';
+};
+
+export type monitoringTasksPauseMonitoringTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type monitoringTasksPauseMonitoringTaskError = monitoringTasksPauseMonitoringTaskErrors[keyof monitoringTasksPauseMonitoringTaskErrors];
+
+export type monitoringTasksPauseMonitoringTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: MonitoringTaskPublic;
+};
+
+export type monitoringTasksPauseMonitoringTaskResponse = monitoringTasksPauseMonitoringTaskResponses[keyof monitoringTasksPauseMonitoringTaskResponses];
+
+export type monitoringTasksResumeMonitoringTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/monitoring-tasks/{task_id}/resume';
+};
+
+export type monitoringTasksResumeMonitoringTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type monitoringTasksResumeMonitoringTaskError = monitoringTasksResumeMonitoringTaskErrors[keyof monitoringTasksResumeMonitoringTaskErrors];
+
+export type monitoringTasksResumeMonitoringTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: MonitoringTaskPublic;
+};
+
+export type monitoringTasksResumeMonitoringTaskResponse = monitoringTasksResumeMonitoringTaskResponses[keyof monitoringTasksResumeMonitoringTaskResponses];
+
+export type monitoringTasksListMonitoringTaskRunsData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/monitoring-tasks/{task_id}/runs';
+};
+
+export type monitoringTasksListMonitoringTaskRunsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type monitoringTasksListMonitoringTaskRunsError = monitoringTasksListMonitoringTaskRunsErrors[keyof monitoringTasksListMonitoringTaskRunsErrors];
+
+export type monitoringTasksListMonitoringTaskRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MonitoringTaskRunsPublic;
+};
+
+export type monitoringTasksListMonitoringTaskRunsResponse = monitoringTasksListMonitoringTaskRunsResponses[keyof monitoringTasksListMonitoringTaskRunsResponses];
+
+export type alertsListAlertsRouteData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: AlertStatus | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/alerts';
+};
+
+export type alertsListAlertsRouteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type alertsListAlertsRouteError = alertsListAlertsRouteErrors[keyof alertsListAlertsRouteErrors];
+
+export type alertsListAlertsRouteResponses = {
+    /**
+     * Successful Response
+     */
+    200: AlertsPublic;
+};
+
+export type alertsListAlertsRouteResponse = alertsListAlertsRouteResponses[keyof alertsListAlertsRouteResponses];
+
+export type alertsCreateAlertData = {
+    body: AlertCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/alerts';
+};
+
+export type alertsCreateAlertErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type alertsCreateAlertError = alertsCreateAlertErrors[keyof alertsCreateAlertErrors];
+
+export type alertsCreateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    201: AlertPublic;
+};
+
+export type alertsCreateAlertResponse = alertsCreateAlertResponses[keyof alertsCreateAlertResponses];
+
+export type alertsGetAlertRouteData = {
+    body?: never;
+    path: {
+        /**
+         * Alert Id
+         */
+        alert_id: string;
+    };
+    query?: never;
+    url: '/api/v1/alerts/{alert_id}';
+};
+
+export type alertsGetAlertRouteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type alertsGetAlertRouteError = alertsGetAlertRouteErrors[keyof alertsGetAlertRouteErrors];
+
+export type alertsGetAlertRouteResponses = {
+    /**
+     * Successful Response
+     */
+    200: AlertPublic;
+};
+
+export type alertsGetAlertRouteResponse = alertsGetAlertRouteResponses[keyof alertsGetAlertRouteResponses];
+
+export type alertsAcknowledgeAlertRouteData = {
+    body?: never;
+    path: {
+        /**
+         * Alert Id
+         */
+        alert_id: string;
+    };
+    query?: never;
+    url: '/api/v1/alerts/{alert_id}/acknowledge';
+};
+
+export type alertsAcknowledgeAlertRouteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type alertsAcknowledgeAlertRouteError = alertsAcknowledgeAlertRouteErrors[keyof alertsAcknowledgeAlertRouteErrors];
+
+export type alertsAcknowledgeAlertRouteResponses = {
+    /**
+     * Successful Response
+     */
+    200: AlertPublic;
+};
+
+export type alertsAcknowledgeAlertRouteResponse = alertsAcknowledgeAlertRouteResponses[keyof alertsAcknowledgeAlertRouteResponses];
+
+export type alertsResolveAlertRouteData = {
+    body?: never;
+    path: {
+        /**
+         * Alert Id
+         */
+        alert_id: string;
+    };
+    query?: never;
+    url: '/api/v1/alerts/{alert_id}/resolve';
+};
+
+export type alertsResolveAlertRouteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type alertsResolveAlertRouteError = alertsResolveAlertRouteErrors[keyof alertsResolveAlertRouteErrors];
+
+export type alertsResolveAlertRouteResponses = {
+    /**
+     * Successful Response
+     */
+    200: AlertPublic;
+};
+
+export type alertsResolveAlertRouteResponse = alertsResolveAlertRouteResponses[keyof alertsResolveAlertRouteResponses];
+
+export type alertsListRecipientsRouteData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notification-recipients';
+};
+
+export type alertsListRecipientsRouteResponses = {
+    /**
+     * Response Alerts-List Recipients Route
+     *
+     * Successful Response
+     */
+    200: Array<RecipientPublic>;
+};
+
+export type alertsListRecipientsRouteResponse = alertsListRecipientsRouteResponses[keyof alertsListRecipientsRouteResponses];
+
+export type alertsCreateRecipientRouteData = {
+    body: RecipientCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notification-recipients';
+};
+
+export type alertsCreateRecipientRouteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type alertsCreateRecipientRouteError = alertsCreateRecipientRouteErrors[keyof alertsCreateRecipientRouteErrors];
+
+export type alertsCreateRecipientRouteResponses = {
+    /**
+     * Successful Response
+     */
+    201: RecipientPublic;
+};
+
+export type alertsCreateRecipientRouteResponse = alertsCreateRecipientRouteResponses[keyof alertsCreateRecipientRouteResponses];
+
+export type alertsDeleteRecipientRouteData = {
+    body?: never;
+    path: {
+        /**
+         * Recipient Id
+         */
+        recipient_id: string;
+    };
+    query?: never;
+    url: '/api/v1/notification-recipients/{recipient_id}';
+};
+
+export type alertsDeleteRecipientRouteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type alertsDeleteRecipientRouteError = alertsDeleteRecipientRouteErrors[keyof alertsDeleteRecipientRouteErrors];
+
+export type alertsDeleteRecipientRouteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type alertsDeleteRecipientRouteResponse = alertsDeleteRecipientRouteResponses[keyof alertsDeleteRecipientRouteResponses];
