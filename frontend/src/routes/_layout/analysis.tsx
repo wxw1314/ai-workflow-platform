@@ -3,8 +3,6 @@ import {
   BarChart3,
   Bot,
   CheckCircle,
-  ChevronDown,
-  ChevronUp,
   Loader2,
   MessageSquare,
   Plus,
@@ -17,6 +15,12 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { AnalysisConversationPublic } from "@/client"
 import { AnalysisAgentService } from "@/client"
+import {
+  type AnalysisReport,
+  parseReport,
+  ReportCard,
+} from "@/components/Analysis/ReportCard"
+import { readAnalysisStream } from "@/components/Analysis/stream"
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? ""
 
@@ -31,29 +35,7 @@ export const Route = createFileRoute("/_layout/analysis")({
 interface ToolStatus {
   tool: string
   tool_call_id?: string | null
-  status: "running" | "success" | "degraded" | "error"
-}
-
-interface ReportMetric {
-  name: string
-  label: string | null
-  value: string | null
-  unit: string | null
-  currency: string | null
-}
-
-interface ReportSection {
-  kind: "conclusion" | "inference" | "recommendation" | "limitation"
-  text: string
-  evidence_ids: string[]
-}
-
-interface AnalysisReport {
-  query: string
-  status: "complete" | "partial" | "degraded"
-  conclusion: string
-  metrics: ReportMetric[]
-  sections: ReportSection[]
+  status: "running" | "success" | "degraded" | "error" | "interrupted"
 }
 
 interface ChatMessage {
@@ -62,7 +44,8 @@ interface ChatMessage {
   content: string
   tools?: ToolStatus[]
   report?: AnalysisReport
-  structured?: boolean
+  state?: "running" | "complete" | "stopped" | "failed"
+  notice?: string
 }
 
 // 后端 Checkpointer 历史消息的形状
@@ -70,7 +53,6 @@ interface HistoryMessage {
   type: "human" | "ai"
   content: string
   report?: AnalysisReport | null
-  structured?: boolean
 }
 
 // 单条回答最大字符数，防止异常流无限累积
@@ -80,176 +62,9 @@ function createMessageId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-/**
- * 判断流式积累的文本是否像结构化报告（JSON 或 ```json 围栏）。
- * 用于流式期间隐藏原始 JSON token，改由 report 卡片呈现。
- */
-function looksStructured(text: string): boolean {
-  const trimmed = text.trimStart()
-  return trimmed.startsWith("{") || trimmed.startsWith("```")
-}
-
-// ---------------------------------------------------------------------------
-// SSE 解析（复用 KB Agent 页面模式）
-// ---------------------------------------------------------------------------
-
-async function readSSEStream(
-  response: Response,
-  onEvent: (event: string, data: unknown) => void,
-  signal: AbortSignal,
-) {
-  if (!response.body) {
-    throw new Error("当前浏览器不支持读取流式响应。")
-  }
-
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ""
-
-  function dispatchFrame(frame: string) {
-    let eventName = "message"
-    const dataLines: string[] = []
-    for (const line of frame.split(/\r?\n/)) {
-      if (line.startsWith("event:")) eventName = line.slice(6).trim()
-      else if (line.startsWith("data:"))
-        dataLines.push(line.slice(5).trimStart())
-    }
-    if (dataLines.length === 0) return
-    try {
-      onEvent(eventName, JSON.parse(dataLines.join("\n")))
-    } catch {
-      console.error("无法解析 SSE 数据：", dataLines.join("\n"))
-    }
-  }
-
-  try {
-    while (true) {
-      if (signal.aborted) break
-      const { value, done } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const frames = buffer.replace(/\r\n/g, "\n").split("\n\n")
-      buffer = frames.pop() ?? ""
-      for (const frame of frames) {
-        if (frame.trim()) dispatchFrame(frame)
-      }
-    }
-    buffer += decoder.decode()
-    if (buffer.trim()) dispatchFrame(buffer)
-  } finally {
-    if (signal.aborted) await reader.cancel().catch(() => undefined)
-    reader.releaseLock()
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 子组件：结构化报告卡片
-// ---------------------------------------------------------------------------
-
-function ReportCard({ report }: { report: AnalysisReport }) {
-  const [expanded, setExpanded] = useState(true)
-
-  const statusLabel: Record<string, string> = {
-    complete: "分析完整",
-    partial: "部分完成",
-    degraded: "数据不足",
-  }
-  const statusColor: Record<string, string> = {
-    complete: "text-green-600 dark:text-green-400",
-    partial: "text-amber-600 dark:text-amber-400",
-    degraded: "text-muted-foreground",
-  }
-
-  const sectionLabel: Record<string, string> = {
-    conclusion: "结论",
-    inference: "推断",
-    recommendation: "建议",
-    limitation: "限制",
-  }
-
-  return (
-    <div className="mt-3 rounded-lg border bg-muted/30">
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between px-4 py-3 text-left"
-      >
-        <div className="flex items-center gap-2 text-sm font-medium">
-          <BarChart3 size={15} className="shrink-0 text-muted-foreground" />
-          <span>结构化分析报告</span>
-          <span
-            className={`text-xs ${statusColor[report.status] ?? "text-muted-foreground"}`}
-          >
-            · {statusLabel[report.status] ?? report.status}
-          </span>
-        </div>
-        {expanded ? (
-          <ChevronUp size={15} className="text-muted-foreground" />
-        ) : (
-          <ChevronDown size={15} className="text-muted-foreground" />
-        )}
-      </button>
-
-      {expanded && (
-        <div className="border-t px-4 pb-4 pt-3 text-sm">
-          {/* 结论 */}
-          <p className="font-medium text-foreground">{report.conclusion}</p>
-
-          {/* 关键指标 */}
-          {report.metrics.length > 0 && (
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {report.metrics.map((m) => (
-                <div
-                  key={m.name}
-                  className="rounded-md border bg-background px-3 py-2"
-                >
-                  <p className="text-xs text-muted-foreground">
-                    {m.label ?? m.name}
-                  </p>
-                  <p className="mt-0.5 font-tabular-nums font-medium">
-                    {m.value ?? "—"}
-                    {m.unit === "money" && m.currency
-                      ? ` ${m.currency}`
-                      : m.unit && m.unit !== "money"
-                        ? ` ${m.unit}`
-                        : ""}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* 段落：推断/建议/限制 */}
-          {report.sections.length > 0 && (
-            <div className="mt-3 space-y-2">
-              {report.sections.map((s, i) => (
-                <div
-                  key={i}
-                  className={`rounded-md px-3 py-2 text-xs ${
-                    s.kind === "limitation"
-                      ? "border border-amber-500/30 bg-amber-500/5 text-amber-700 dark:text-amber-400"
-                      : s.kind === "recommendation"
-                        ? "border border-blue-500/30 bg-blue-500/5 text-blue-700 dark:text-blue-400"
-                        : "border bg-muted/50 text-muted-foreground"
-                  }`}
-                >
-                  <span className="mr-1 font-semibold">
-                    [{sectionLabel[s.kind] ?? s.kind}]
-                  </span>
-                  {s.text}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// 主页面
-// ---------------------------------------------------------------------------
+// 浏览器仅记住当前标签页选中的会话 ID。刷新时先查询服务端会话列表，
+// 确认该 ID 仍属于当前账号，再读取 Checkpointer 中保存的消息和报告。
+const SESSION_KEY = "analysis.activeConversation"
 
 function AnalysisPage() {
   const [conversations, setConversations] = useState<
@@ -260,312 +75,312 @@ function AnalysisPage() {
   >(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState("")
-
   const [loadingConversations, setLoadingConversations] = useState(true)
   const [loadingMessages, setLoadingMessages] = useState(false)
   const [sending, setSending] = useState(false)
+  const [changingConversation, setChangingConversation] = useState(false)
   const [error, setError] = useState("")
+  const [retryQuery, setRetryQuery] = useState<string | null>(null)
 
-  const abortControllerRef = useRef<AbortController | null>(null)
+  // 分别持有当前 SSE 请求和历史请求的控制器。ref 在事件处理时立即更新，
+  // 可以在 React 下一次渲染前拦住重复发送，也可以在切换会话时取消旧历史请求。
+  const runRef = useRef<AbortController | null>(null)
+  const historyRef = useRef<AbortController | null>(null)
+  const mutationRef = useRef(false)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
-  const activeConvIdRef = useRef<string | null>(null)
 
-  useEffect(() => {
-    activeConvIdRef.current = activeConversationId
-  }, [activeConversationId])
-
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
-  }, [])
-
-  useEffect(() => {
-    scrollToBottom()
-  }, [messages, scrollToBottom])
-
-  // 加载会话列表
-  const loadConversations = useCallback(async () => {
-    setLoadingConversations(true)
-    setError("")
-    try {
-      const result = await AnalysisAgentService.agentListAnalysisConversations()
-      setConversations(result.data?.data ?? [])
-    } catch (err) {
-      console.error(err)
-      setError("加载会话列表失败。")
-    } finally {
-      setLoadingConversations(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void loadConversations()
-  }, [loadConversations])
-
-  // 加载指定会话的历史消息（来自 Checkpointer）
-  async function loadMessages(conversationId: string) {
-    setLoadingMessages(true)
-    setError("")
+  const selectConversation = useCallback((id: string | null) => {
+    // 输入、错误和重试问题都属于切换前的会话，随消息一起清空。
+    setActiveConversationId(id)
     setMessages([])
-    try {
-      const result =
-        await AnalysisAgentService.agentReadAnalysisConversationMessages({
-          path: { conversation_id: conversationId },
-        })
-      const data = (result.data as { data?: HistoryMessage[] } | undefined)?.data
-      const items = data ?? []
-      setMessages(
-        items.map((item, index) => ({
-          id: `${conversationId}-${index}`,
-          type: item.type,
-          content: item.content,
-          report: item.report ?? undefined,
-          structured: item.structured ?? false,
-        })),
-      )
-    } catch (err) {
-      console.error(err)
-      setError("加载历史消息失败。")
-    } finally {
-      setLoadingMessages(false)
+    setInput("")
+    setError("")
+    setRetryQuery(null)
+    if (id) sessionStorage.setItem(SESSION_KEY, id)
+    else sessionStorage.removeItem(SESSION_KEY)
+  }, [])
+
+  const loadMessages = useCallback(
+    async (id: string) => {
+      historyRef.current?.abort()
+      const controller = new AbortController()
+      historyRef.current = controller
+      selectConversation(id)
+      setLoadingMessages(true)
+      try {
+        const result =
+          await AnalysisAgentService.agentReadAnalysisConversationMessages({
+            path: { conversation_id: id },
+            signal: controller.signal,
+          })
+        // 旧请求可能恰好在取消时返回。写入页面前再检查一次，避免 A 会话的消息覆盖 B。
+        if (controller.signal.aborted) return
+        const { data: items } = result.data as { data: HistoryMessage[] }
+        setMessages(
+          items.map((item, index) => ({
+            id: `${id}-${index}`,
+            type: item.type,
+            content: item.content.slice(0, MAX_ANSWER_CHARS),
+            report: parseReport(item.report),
+          })),
+        )
+        const last = items[items.length - 1]
+        // 最后的用户问题尚无已保存的助手回复，刷新后仍可用该问题发起重试。
+        if (last?.type === "human") {
+          setRetryQuery(last.content)
+          setError("这条问题还没有已保存的分析结果。")
+        }
+      } catch {
+        if (!controller.signal.aborted) setError("加载历史消息失败。")
+      } finally {
+        // 旧请求的收尾不能清空新请求的控制器，也不能提前结束新会话的加载状态。
+        if (historyRef.current === controller) {
+          historyRef.current = null
+          setLoadingMessages(false)
+        }
+      }
+    },
+    [selectConversation],
+  )
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function loadConversations() {
+      try {
+        const result =
+          await AnalysisAgentService.agentListAnalysisConversations({
+            signal: controller.signal,
+          })
+        if (controller.signal.aborted) return
+        const rows = result.data?.data ?? []
+        setConversations(rows)
+        const saved = sessionStorage.getItem(SESSION_KEY)
+        if (saved && rows.some((row) => row.id === saved))
+          void loadMessages(saved)
+      } catch {
+        if (!controller.signal.aborted) setError("加载会话列表失败。")
+      } finally {
+        if (!controller.signal.aborted) setLoadingConversations(false)
+      }
     }
+    void loadConversations()
+    return () => {
+      controller.abort()
+      runRef.current?.abort()
+      historyRef.current?.abort()
+      historyRef.current = null
+    }
+  }, [loadMessages])
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+  }, [messages])
+
+  async function createConversation(title: string, signal?: AbortSignal) {
+    const result = await AnalysisAgentService.agentCreateAnalysisConversation({
+      body: { title },
+      signal,
+    })
+    signal?.throwIfAborted()
+    const conversation = result.data
+    if (!conversation) throw new Error("创建会话失败。")
+    setConversations((previous) => [conversation, ...previous])
+    selectConversation(conversation.id)
+    return conversation.id
   }
 
-  // 创建会话
-  async function createConversation(title: string): Promise<string | null> {
+  async function handleNewConversation() {
+    if (mutationRef.current || runRef.current || historyRef.current) return
+    mutationRef.current = true
+    setChangingConversation(true)
     try {
-      const result = await AnalysisAgentService.agentCreateAnalysisConversation(
-        {
-          body: { title },
-        },
-      )
-      const conv = result.data as AnalysisConversationPublic
-      setConversations((prev) => [conv, ...prev])
-      setActiveConversationId(conv.id)
-      activeConvIdRef.current = conv.id
-      setMessages([])
-      return conv.id
-    } catch (err) {
-      console.error(err)
+      await createConversation("新建分析")
+    } catch {
       setError("创建会话失败。")
-      return null
+    } finally {
+      mutationRef.current = false
+      setChangingConversation(false)
     }
   }
 
-  // 删除会话
-  async function handleDeleteConversation(
-    e: React.MouseEvent,
-    conv: AnalysisConversationPublic,
-  ) {
-    e.stopPropagation()
+  async function handleDeleteConversation(conv: AnalysisConversationPublic) {
+    if (mutationRef.current || runRef.current || historyRef.current) return
     if (!window.confirm(`确定删除会话「${conv.title}」吗？`)) return
-    if (activeConversationId === conv.id && sending)
-      abortControllerRef.current?.abort()
+    mutationRef.current = true
+    setChangingConversation(true)
     try {
       await AnalysisAgentService.agentDeleteAnalysisConversation({
         path: { conversation_id: conv.id },
       })
-      const remaining = conversations.filter((c) => c.id !== conv.id)
+      const remaining = conversations.filter((item) => item.id !== conv.id)
       setConversations(remaining)
       if (activeConversationId === conv.id) {
-        setActiveConversationId(null)
-        setMessages([])
-        if (remaining.length > 0) {
-          setActiveConversationId(remaining[0].id)
-        }
+        if (remaining[0]) void loadMessages(remaining[0].id)
+        else selectConversation(null)
       }
-    } catch (err) {
-      console.error(err)
+    } catch {
       setError("删除会话失败。")
+    } finally {
+      mutationRef.current = false
+      setChangingConversation(false)
     }
   }
 
-  // 处理 SSE 事件
-  function handleAgentEvent(
-    event: string,
-    data: unknown,
-    assistantMessageId: string,
-  ) {
-    const payload = data as Record<string, unknown>
-
-    switch (event) {
-      case "token": {
-        const content = payload.content
-        if (typeof content !== "string" || !content) break
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMessageId
-              ? {
-                  ...m,
-                  content: (m.content + content).slice(0, MAX_ANSWER_CHARS),
-                }
-              : m,
-          ),
-        )
-        break
-      }
-
-      case "tool_start": {
-        const tool = String(payload.tool ?? "unknown")
-        const tool_call_id = payload.tool_call_id as string | null
-        setMessages((prev) =>
-          prev.map((m) => {
-            if (m.id !== assistantMessageId) return m
-            return {
-              ...m,
-              tools: [
-                ...(m.tools ?? []),
-                { tool, tool_call_id, status: "running" as const },
-              ],
-            }
-          }),
-        )
-        break
-      }
-
-      case "tool_end": {
-        const tool = String(payload.tool ?? "unknown")
-        const tool_call_id = payload.tool_call_id as string | null
-        const status = String(
-          payload.status ?? "success",
-        ) as ToolStatus["status"]
-        setMessages((prev) =>
-          prev.map((m) => {
-            if (m.id !== assistantMessageId) return m
-            return {
-              ...m,
-              tools: (m.tools ?? []).map((t) => {
-                const matches = tool_call_id
-                  ? t.tool_call_id === tool_call_id
-                  : t.tool === tool && t.status === "running"
-                return matches ? { ...t, status } : t
-              }),
-            }
-          }),
-        )
-        break
-      }
-
-      case "report": {
-        const raw = payload.report
-        if (!raw) break
-        const report = raw as AnalysisReport
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMessageId
-              ? { ...m, report, structured: true }
-              : m,
-          ),
-        )
-        break
-      }
-
-      case "done": {
-        const answer = payload.answer
-        const structured = payload.structured !== false
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMessageId
-              ? {
-                  ...m,
-                  content: typeof answer === "string" ? answer : m.content,
-                  structured,
-                }
-              : m,
-          ),
-        )
-        break
-      }
-
-      case "error":
-        setError(
-          typeof payload.message === "string"
-            ? payload.message
-            : "Agent 执行失败。",
-        )
-        break
-    }
-  }
-
-  // 发送消息
-  async function handleSendMessage() {
-    const query = input.trim()
-    if (!query || sending) return
-
-    let conversationId = activeConversationId
-    if (!conversationId) {
-      conversationId = await createConversation(query.slice(0, 40))
-      if (!conversationId) return
-    }
-
-    const userMsg: ChatMessage = {
-      id: createMessageId(),
-      type: "human",
-      content: query,
-    }
-    const assistantMsgId = createMessageId()
-    const assistantMsg: ChatMessage = {
-      id: assistantMsgId,
-      type: "ai",
-      content: "",
-      tools: [],
-      structured: false,
-    }
-
-    setMessages((prev) => [...prev, userMsg, assistantMsg])
-    setInput("")
+  // 首次发送可以按需创建会话。重试把原问题传入同一个入口，在当前会话追加一个新回合。
+  // 若首次请求断线前已写入检查点，刷新后的历史可能同时包含首次请求和重试的结果。
+  async function handleSendMessage(rawQuery = input) {
+    const query = rawQuery.trim()
+    if (
+      !query ||
+      runRef.current ||
+      historyRef.current ||
+      mutationRef.current ||
+      loadingConversations ||
+      [...query].length > 2000
+    )
+      return
+    const controller = new AbortController()
+    runRef.current = controller
     setSending(true)
     setError("")
+    setRetryQuery(null)
 
-    const controller = new AbortController()
-    abortControllerRef.current = controller
+    let conversationId = activeConversationId
+    const assistantId = createMessageId()
+    // 报告可以早于 done 到达。先在本次请求内暂存，等收到 done 再交给消息卡片。
+    let report: AnalysisReport | undefined
+    let answer = ""
+    let completed = false
+    let notice = ""
+    let started = false
+
+    // 每个流事件只更新本次请求创建的助手消息，历史消息保持原样。
+    function updateMessage(update: (message: ChatMessage) => ChatMessage) {
+      setMessages((previous) =>
+        previous.map((message) =>
+          message.id === assistantId ? update(message) : message,
+        ),
+      )
+    }
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/agent/analysis/stream`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "text/event-stream",
-        },
-        body: JSON.stringify({ session_id: conversationId, query }),
-        signal: controller.signal,
-      })
-
-      if (!res.ok) {
-        console.error("Agent 请求失败：", res.status, await res.text())
-        throw new Error(`请求失败：HTTP ${res.status}`)
+      if (!conversationId)
+        conversationId = await createConversation(
+          query.slice(0, 40),
+          controller.signal,
+        )
+      controller.signal.throwIfAborted()
+      started = true
+      const userMessage: ChatMessage = {
+        id: createMessageId(),
+        type: "human",
+        content: query,
       }
+      setMessages((previous) => [
+        ...previous,
+        userMessage,
+        { id: assistantId, type: "ai", content: "", state: "running" },
+      ])
+      setInput("")
+      const response = await fetch(
+        `${API_BASE_URL}/api/v1/agent/analysis/stream`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+          },
+          body: JSON.stringify({ session_id: conversationId, query }),
+          signal: controller.signal,
+        },
+      )
+      if (!response.ok)
+        throw new Error(`分析请求失败（HTTP ${response.status}）。`)
 
-      await readSSEStream(
-        res,
-        (event, data) => handleAgentEvent(event, data, assistantMsgId),
+      const terminal = await readAnalysisStream(
+        response,
+        (event, payload) => {
+          switch (event) {
+            case "token": {
+              const token = payload.content
+              if (typeof token === "string" && token) {
+                updateMessage((message) => ({
+                  ...message,
+                  content: (message.content + token).slice(0, MAX_ANSWER_CHARS),
+                }))
+              }
+              break
+            }
+            case "tool_start":
+            case "tool_end":
+              updateMessage((message) => updateTool(message, event, payload))
+              break
+            case "report":
+              report = parseReport(payload.report) ?? report
+              break
+            case "done":
+              // 使用服务端确认的最终答案覆盖临时 token。结构化报告降级时展示文本。
+              answer =
+                typeof payload.answer === "string"
+                  ? payload.answer.slice(0, MAX_ANSWER_CHARS)
+                  : ""
+              if (payload.structured === false) report = undefined
+              break
+            case "error":
+              notice = "Agent 执行失败，可以重试本次分析。"
+              break
+          }
+        },
         controller.signal,
       )
-    } catch (err) {
-      if (controller.signal.aborted) {
-        setMessages((prev) =>
-          prev.filter(
-            (m) =>
-              m.id !== assistantMsgId ||
-              m.content.length > 0 ||
-              (m.tools?.length ?? 0) > 0,
-          ),
-        )
-      } else {
-        console.error(err)
-        setError(err instanceof Error ? err.message : "Agent 请求失败。")
+      completed = terminal === "done"
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        notice =
+          started && reason instanceof Error ? reason.message : "创建会话失败。"
       }
     } finally {
-      if (abortControllerRef.current === controller)
-        abortControllerRef.current = null
+      // 主动取消优先于流的结束状态。报告虽已到达，只要完成前点击停止，就会丢弃暂存报告。
+      // 提前断线没有 done，走失败分支。尚未收到 tool_end 的工具显示为未确认完成。
+      const state = controller.signal.aborted
+        ? "stopped"
+        : completed
+          ? "complete"
+          : "failed"
+      if (started) {
+        updateMessage((message) => ({
+          ...message,
+          state,
+          report: state === "complete" ? report : undefined,
+          content: state === "complete" ? answer : "",
+          notice: state === "stopped" ? "分析已停止。" : notice,
+          tools: message.tools?.map((tool) =>
+            tool.status === "running"
+              ? { ...tool, status: "interrupted" }
+              : tool,
+          ),
+        }))
+        if (state !== "complete") setRetryQuery(query)
+      } else if (notice) {
+        setError(notice)
+      }
+      if (state === "complete") {
+        setConversations((previous) => {
+          const current = previous.find((item) => item.id === conversationId)
+          return current
+            ? [current, ...previous.filter((item) => item.id !== current.id)]
+            : previous
+        })
+      }
+      runRef.current = null
       setSending(false)
-      void loadConversations()
     }
   }
 
-  function handleStopGeneration() {
-    abortControllerRef.current?.abort()
-  }
+  const conversationBusy =
+    loadingConversations || changingConversation || sending
+  const composerBusy = conversationBusy || loadingMessages
 
   return (
     <div className="flex h-[calc(100vh-4rem)] min-h-[600px] overflow-hidden">
@@ -576,7 +391,9 @@ function AnalysisPage() {
             <h2 className="font-semibold">经营分析</h2>
             <button
               type="button"
-              onClick={() => void createConversation("新建分析")}
+              onClick={() => void handleNewConversation()}
+              disabled={composerBusy}
+              aria-label="新建分析会话"
               className="rounded-md p-1.5 hover:bg-accent"
               title="新建分析会话"
             >
@@ -609,9 +426,9 @@ function AnalysisPage() {
               >
                 <button
                   type="button"
+                  disabled={conversationBusy}
                   onClick={() => {
-                    if (activeConversationId === conv.id && !sending) return
-                    setActiveConversationId(conv.id)
+                    if (mutationRef.current || runRef.current) return
                     void loadMessages(conv.id)
                   }}
                   className="flex min-w-0 flex-1 items-center gap-2 text-left"
@@ -625,7 +442,8 @@ function AnalysisPage() {
                 <button
                   type="button"
                   aria-label="删除会话"
-                  onClick={(e) => void handleDeleteConversation(e, conv)}
+                  disabled={composerBusy}
+                  onClick={() => void handleDeleteConversation(conv)}
                   className="shrink-0 rounded p-1 opacity-0 hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
                 >
                   <Trash2 size={13} />
@@ -700,6 +518,10 @@ function AnalysisPage() {
                           {t.status === "success" && (
                             <CheckCircle size={11} className="text-green-600" />
                           )}
+                          {t.status === "degraded" && <span>降级</span>}
+                          {t.status === "interrupted" && (
+                            <span>未确认完成</span>
+                          )}
                           {t.status === "error" && (
                             <span className="text-destructive">失败</span>
                           )}
@@ -708,17 +530,22 @@ function AnalysisPage() {
                     </div>
                   )}
 
-                {/* 回答文本 */}
-                {message.type === "ai" && message.content && (
-                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-                    {/* 模型输出结构化 JSON 时内容由 report 卡片呈现，文本区隐藏 */}
-                    {message.structured && message.report
-                      ? null
-                      : looksStructured(message.content) && sending
-                        ? "正在生成结构化报告..."
-                        : message.content}
-                  </p>
-                )}
+                {message.type === "ai" &&
+                  !message.report &&
+                  message.content &&
+                  !(
+                    message.state === "running" &&
+                    /^(?:\{|```)/.test(message.content.trimStart())
+                  ) && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">
+                        Agent 回复 · 待核验
+                      </p>
+                      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                        {message.content}
+                      </p>
+                    </div>
+                  )}
 
                 {message.type === "human" && (
                   <p className="whitespace-pre-wrap break-words text-sm">
@@ -729,16 +556,20 @@ function AnalysisPage() {
                 {/* 结构化报告卡片 */}
                 {message.report && <ReportCard report={message.report} />}
 
-                {/* 流式中无内容提示 */}
-                {message.type === "ai" &&
-                  !message.content &&
-                  !message.report &&
-                  sending && (
-                    <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
-                      <Loader2 size={12} className="animate-spin" />
-                      分析中...
-                    </span>
-                  )}
+                {message.state === "running" && (
+                  <span
+                    role="status"
+                    className="inline-flex items-center gap-1 text-sm text-muted-foreground"
+                  >
+                    <Loader2 size={12} className="animate-spin" />
+                    分析中...
+                  </span>
+                )}
+                {message.notice && (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {message.notice}
+                  </p>
+                )}
               </div>
 
               {message.type === "human" && (
@@ -755,6 +586,16 @@ function AnalysisPage() {
             </div>
           )}
 
+          {retryQuery && (
+            <button
+              type="button"
+              disabled={composerBusy}
+              className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
+              onClick={() => void handleSendMessage(retryQuery)}
+            >
+              重试分析
+            </button>
+          )}
           <div ref={messagesEndRef} />
         </div>
 
@@ -777,13 +618,15 @@ function AnalysisPage() {
                 }}
                 placeholder="输入经营问题，例如：最近一个月销售趋势如何？"
                 rows={2}
-                disabled={sending}
+                disabled={composerBusy}
+                aria-label="经营问题"
+                maxLength={2000}
                 className="max-h-40 min-h-12 flex-1 resize-y bg-transparent text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
               />
               {sending ? (
                 <button
                   type="button"
-                  onClick={handleStopGeneration}
+                  onClick={() => runRef.current?.abort()}
                   className="inline-flex shrink-0 items-center gap-2 rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground"
                 >
                   <Square size={14} />
@@ -793,7 +636,7 @@ function AnalysisPage() {
                 <button
                   type="button"
                   onClick={() => void handleSendMessage()}
-                  disabled={!input.trim()}
+                  disabled={composerBusy || !input.trim()}
                   className="inline-flex shrink-0 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Send size={14} />
@@ -809,4 +652,44 @@ function AnalysisPage() {
       </main>
     </div>
   )
+}
+
+// 工具调用优先按 tool_call_id 对齐。缺少 ID 的旧事件以工具名归并。
+// tool_end 先到时直接记下结果，随后到达的 tool_start 和重复结束事件都保留终态。
+function updateTool(
+  message: ChatMessage,
+  event: "tool_start" | "tool_end",
+  payload: Record<string, unknown>,
+): ChatMessage {
+  if (typeof payload.tool !== "string") return message
+  const tool = payload.tool.slice(0, 128)
+  const id =
+    typeof payload.tool_call_id === "string"
+      ? payload.tool_call_id.slice(0, 256)
+      : null
+  const tools = message.tools ?? []
+  const index = tools.findIndex((item) =>
+    id ? item.tool_call_id === id : !item.tool_call_id && item.tool === tool,
+  )
+  if (event === "tool_start" && index >= 0) return message
+  if (event === "tool_end" && index >= 0 && tools[index].status !== "running")
+    return message
+  const status =
+    event === "tool_start"
+      ? "running"
+      : payload.status === "degraded"
+        ? "degraded"
+        : payload.status === "error"
+          ? "error"
+          : "success"
+  const next: ToolStatus = { tool, tool_call_id: id, status }
+  return {
+    ...message,
+    tools:
+      index >= 0
+        ? tools.map((item, position) => (position === index ? next : item))
+        : tools.length < 100
+          ? [...tools, next]
+          : tools,
+  }
 }
