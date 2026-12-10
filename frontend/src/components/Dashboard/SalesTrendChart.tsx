@@ -15,12 +15,14 @@ interface SalesTrendChartProps {
   trend: ProductTrend | null
   productTitle: string | null
   loading: boolean
+  title?: string
 }
 
 export function SalesTrendChart({
   trend,
   productTitle,
   loading,
+  title = "销售额最高商品趋势",
 }: SalesTrendChartProps) {
   const points = trend?.points ?? []
 
@@ -29,9 +31,9 @@ export function SalesTrendChart({
       <CardHeader>
         <CardTitle className="text-sm text-muted-foreground">
           {productTitle ? (
-            <>销售额最高商品趋势 · {productTitle}</>
+            <>{title} · {productTitle}</>
           ) : (
-            "销售额最高商品趋势"
+            title
           )}
         </CardTitle>
       </CardHeader>

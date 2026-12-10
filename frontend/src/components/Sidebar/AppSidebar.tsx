@@ -1,4 +1,11 @@
-import { BarChart3, BookOpen, Briefcase, Home, Users } from "lucide-react"
+import {
+  BarChart3,
+  BookOpen,
+  Briefcase,
+  Home,
+  Package,
+  Users,
+} from "lucide-react"
 
 import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
@@ -14,6 +21,7 @@ import { User } from "./User"
 
 const baseItems: Item[] = [
   { icon: Home, title: "Dashboard", path: "/" },
+  { icon: Package, title: "商品与销售", path: "/products" },
   { icon: Briefcase, title: "Items", path: "/items" },
   { icon: BookOpen, title: "Knowledge Bases", path: "/knowledge-bases" },
   { icon: BarChart3, title: "经营分析", path: "/analysis" },

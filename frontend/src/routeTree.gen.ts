@@ -19,9 +19,11 @@ import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutAnalysisRouteImport } from './routes/_layout/analysis'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
 import { Route as LayoutKnowledgeBasesRouteImport } from './routes/_layout/knowledge-bases'
+import { Route as LayoutProductsRouteImport } from './routes/_layout/products'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutWorkflowsRouteImport } from './routes/_layout/workflows'
 import { Route as LayoutKnowledgeBasesKnowledgeBaseIdRouteImport } from './routes/_layout/knowledge-bases.$knowledgeBaseId'
+import { Route as LayoutProductsProductIdRouteImport } from './routes/_layout/products_.$productId'
 import { Route as LayoutKnowledgeBasesKnowledgeBaseIdIndexRouteImport } from './routes/_layout/knowledge-bases.$knowledgeBaseId.index'
 import { Route as LayoutKnowledgeBasesKnowledgeBaseIdAgentRouteImport } from './routes/_layout/knowledge-bases.$knowledgeBaseId.agent'
 
@@ -74,6 +76,11 @@ const LayoutKnowledgeBasesRoute = LayoutKnowledgeBasesRouteImport.update({
   path: '/knowledge-bases',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutProductsRoute = LayoutProductsRouteImport.update({
+  id: '/products',
+  path: '/products',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -90,6 +97,11 @@ const LayoutKnowledgeBasesKnowledgeBaseIdRoute =
     path: '/$knowledgeBaseId',
     getParentRoute: () => LayoutKnowledgeBasesRoute,
   } as any)
+const LayoutProductsProductIdRoute = LayoutProductsProductIdRouteImport.update({
+  id: '/products_/$productId',
+  path: '/products/$productId',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute =
   LayoutKnowledgeBasesKnowledgeBaseIdIndexRouteImport.update({
     id: '/',
@@ -113,9 +125,11 @@ export interface FileRoutesByFullPath {
   '/analysis': typeof LayoutAnalysisRoute
   '/items': typeof LayoutItemsRoute
   '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/products': typeof LayoutProductsRoute
   '/settings': typeof LayoutSettingsRoute
   '/workflows': typeof LayoutWorkflowsRoute
   '/knowledge-bases/$knowledgeBaseId': typeof LayoutKnowledgeBasesKnowledgeBaseIdRouteWithChildren
+  '/products/$productId': typeof LayoutProductsProductIdRoute
   '/knowledge-bases/$knowledgeBaseId/agent': typeof LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute
   '/knowledge-bases/$knowledgeBaseId/': typeof LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute
 }
@@ -128,9 +142,11 @@ export interface FileRoutesByTo {
   '/analysis': typeof LayoutAnalysisRoute
   '/items': typeof LayoutItemsRoute
   '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/products': typeof LayoutProductsRoute
   '/settings': typeof LayoutSettingsRoute
   '/workflows': typeof LayoutWorkflowsRoute
   '/': typeof LayoutIndexRoute
+  '/products/$productId': typeof LayoutProductsProductIdRoute
   '/knowledge-bases/$knowledgeBaseId/agent': typeof LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute
   '/knowledge-bases/$knowledgeBaseId': typeof LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute
 }
@@ -145,10 +161,12 @@ export interface FileRoutesById {
   '/_layout/analysis': typeof LayoutAnalysisRoute
   '/_layout/items': typeof LayoutItemsRoute
   '/_layout/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/_layout/products': typeof LayoutProductsRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/workflows': typeof LayoutWorkflowsRoute
   '/_layout/': typeof LayoutIndexRoute
   '/_layout/knowledge-bases/$knowledgeBaseId': typeof LayoutKnowledgeBasesKnowledgeBaseIdRouteWithChildren
+  '/_layout/products_/$productId': typeof LayoutProductsProductIdRoute
   '/_layout/knowledge-bases/$knowledgeBaseId/agent': typeof LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute
   '/_layout/knowledge-bases/$knowledgeBaseId/': typeof LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute
 }
@@ -164,9 +182,11 @@ export interface FileRouteTypes {
     | '/analysis'
     | '/items'
     | '/knowledge-bases'
+    | '/products'
     | '/settings'
     | '/workflows'
     | '/knowledge-bases/$knowledgeBaseId'
+    | '/products/$productId'
     | '/knowledge-bases/$knowledgeBaseId/agent'
     | '/knowledge-bases/$knowledgeBaseId/'
   fileRoutesByTo: FileRoutesByTo
@@ -179,9 +199,11 @@ export interface FileRouteTypes {
     | '/analysis'
     | '/items'
     | '/knowledge-bases'
+    | '/products'
     | '/settings'
     | '/workflows'
     | '/'
+    | '/products/$productId'
     | '/knowledge-bases/$knowledgeBaseId/agent'
     | '/knowledge-bases/$knowledgeBaseId'
   id:
@@ -195,10 +217,12 @@ export interface FileRouteTypes {
     | '/_layout/analysis'
     | '/_layout/items'
     | '/_layout/knowledge-bases'
+    | '/_layout/products'
     | '/_layout/settings'
     | '/_layout/workflows'
     | '/_layout/'
     | '/_layout/knowledge-bases/$knowledgeBaseId'
+    | '/_layout/products_/$productId'
     | '/_layout/knowledge-bases/$knowledgeBaseId/agent'
     | '/_layout/knowledge-bases/$knowledgeBaseId/'
   fileRoutesById: FileRoutesById
@@ -283,6 +307,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutKnowledgeBasesRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/products': {
+      id: '/_layout/products'
+      path: '/products'
+      fullPath: '/products'
+      preLoaderRoute: typeof LayoutProductsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/settings': {
       id: '/_layout/settings'
       path: '/settings'
@@ -303,6 +334,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/knowledge-bases/$knowledgeBaseId'
       preLoaderRoute: typeof LayoutKnowledgeBasesKnowledgeBaseIdRouteImport
       parentRoute: typeof LayoutKnowledgeBasesRoute
+    }
+    '/_layout/products_/$productId': {
+      id: '/_layout/products_/$productId'
+      path: '/products/$productId'
+      fullPath: '/products/$productId'
+      preLoaderRoute: typeof LayoutProductsProductIdRouteImport
+      parentRoute: typeof LayoutRoute
     }
     '/_layout/knowledge-bases/$knowledgeBaseId/': {
       id: '/_layout/knowledge-bases/$knowledgeBaseId/'
@@ -356,9 +394,11 @@ interface LayoutRouteChildren {
   LayoutAnalysisRoute: typeof LayoutAnalysisRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
   LayoutKnowledgeBasesRoute: typeof LayoutKnowledgeBasesRouteWithChildren
+  LayoutProductsRoute: typeof LayoutProductsRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutWorkflowsRoute: typeof LayoutWorkflowsRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
+  LayoutProductsProductIdRoute: typeof LayoutProductsProductIdRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
@@ -366,9 +406,11 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAnalysisRoute: LayoutAnalysisRoute,
   LayoutItemsRoute: LayoutItemsRoute,
   LayoutKnowledgeBasesRoute: LayoutKnowledgeBasesRouteWithChildren,
+  LayoutProductsRoute: LayoutProductsRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutWorkflowsRoute: LayoutWorkflowsRoute,
   LayoutIndexRoute: LayoutIndexRoute,
+  LayoutProductsProductIdRoute: LayoutProductsProductIdRoute,
 }
 
 const LayoutRouteWithChildren =
