@@ -4,6 +4,7 @@ import {
   Briefcase,
   Home,
   Package,
+  Target,
   Users,
 } from "lucide-react"
 
@@ -25,6 +26,7 @@ const baseItems: Item[] = [
   { icon: Briefcase, title: "Items", path: "/items" },
   { icon: BookOpen, title: "Knowledge Bases", path: "/knowledge-bases" },
   { icon: BarChart3, title: "经营分析", path: "/analysis" },
+  { icon: Target, title: "竞品监控", path: "/competitors" },
 ]
 
 export function AppSidebar() {

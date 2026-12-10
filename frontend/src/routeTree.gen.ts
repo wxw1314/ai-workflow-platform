@@ -17,6 +17,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutAnalysisRouteImport } from './routes/_layout/analysis'
+import { Route as LayoutCompetitorsRouteImport } from './routes/_layout/competitors'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
 import { Route as LayoutKnowledgeBasesRouteImport } from './routes/_layout/knowledge-bases'
 import { Route as LayoutProductsRouteImport } from './routes/_layout/products'
@@ -64,6 +65,11 @@ const LayoutAdminRoute = LayoutAdminRouteImport.update({
 const LayoutAnalysisRoute = LayoutAnalysisRouteImport.update({
   id: '/analysis',
   path: '/analysis',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutCompetitorsRoute = LayoutCompetitorsRouteImport.update({
+  id: '/competitors',
+  path: '/competitors',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutItemsRoute = LayoutItemsRouteImport.update({
@@ -123,6 +129,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
   '/analysis': typeof LayoutAnalysisRoute
+  '/competitors': typeof LayoutCompetitorsRoute
   '/items': typeof LayoutItemsRoute
   '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
   '/products': typeof LayoutProductsRoute
@@ -140,6 +147,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
   '/analysis': typeof LayoutAnalysisRoute
+  '/competitors': typeof LayoutCompetitorsRoute
   '/items': typeof LayoutItemsRoute
   '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
   '/products': typeof LayoutProductsRoute
@@ -159,6 +167,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/_layout/admin': typeof LayoutAdminRoute
   '/_layout/analysis': typeof LayoutAnalysisRoute
+  '/_layout/competitors': typeof LayoutCompetitorsRoute
   '/_layout/items': typeof LayoutItemsRoute
   '/_layout/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
   '/_layout/products': typeof LayoutProductsRoute
@@ -180,6 +189,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/admin'
     | '/analysis'
+    | '/competitors'
     | '/items'
     | '/knowledge-bases'
     | '/products'
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/admin'
     | '/analysis'
+    | '/competitors'
     | '/items'
     | '/knowledge-bases'
     | '/products'
@@ -215,6 +226,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/_layout/admin'
     | '/_layout/analysis'
+    | '/_layout/competitors'
     | '/_layout/items'
     | '/_layout/knowledge-bases'
     | '/_layout/products'
@@ -291,6 +303,13 @@ declare module '@tanstack/react-router' {
       path: '/analysis'
       fullPath: '/analysis'
       preLoaderRoute: typeof LayoutAnalysisRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/competitors': {
+      id: '/_layout/competitors'
+      path: '/competitors'
+      fullPath: '/competitors'
+      preLoaderRoute: typeof LayoutCompetitorsRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/items': {
@@ -392,6 +411,7 @@ const LayoutKnowledgeBasesRouteWithChildren =
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
   LayoutAnalysisRoute: typeof LayoutAnalysisRoute
+  LayoutCompetitorsRoute: typeof LayoutCompetitorsRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
   LayoutKnowledgeBasesRoute: typeof LayoutKnowledgeBasesRouteWithChildren
   LayoutProductsRoute: typeof LayoutProductsRoute
@@ -404,6 +424,7 @@ interface LayoutRouteChildren {
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
   LayoutAnalysisRoute: LayoutAnalysisRoute,
+  LayoutCompetitorsRoute: LayoutCompetitorsRoute,
   LayoutItemsRoute: LayoutItemsRoute,
   LayoutKnowledgeBasesRoute: LayoutKnowledgeBasesRouteWithChildren,
   LayoutProductsRoute: LayoutProductsRoute,
