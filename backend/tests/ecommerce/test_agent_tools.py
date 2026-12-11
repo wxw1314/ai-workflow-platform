@@ -737,6 +737,37 @@ def test_guard_records_are_observable(db: Session, owner: User) -> None:
     assert record.arguments["limit"] == 5
 
 
+def test_guard_record_raw_data_preserves_original_values(db: Session, owner: User) -> None:
+    """ToolCallRecord.raw_data 保存脱敏前的原始数值，前端数据展示用。
+
+    record.result（LLM 看到的）中价格为脱敏后的价格指数；
+    record.raw_data 中价格保持原始数值，前端从此取值展示。
+    """
+    # 创建一件标价 176 元的商品（176 ÷ 88 × 100 = 200.00，脱敏后应为 "200.00"）
+    make_product(db, owner, sku="RAW-1", list_price="176")
+
+    guard = ToolCallGuard()
+    tools_for(db, owner, guard)["query_products"].invoke({"limit": 5})
+
+    assert guard.call_count == 1
+    record = guard.records[0]
+    assert record.status == "ok"
+
+    # raw_data 中保留原始数值
+    assert record.raw_data is not None
+    raw_items = record.raw_data.get("items", [])
+    raw_prices = [item.get("list_price") for item in raw_items if item.get("sku") == "RAW-1"]
+    assert raw_prices, "raw_data 中应包含 RAW-1 的原始价格"
+    assert Decimal(str(raw_prices[0])) == Decimal("176"), f"原始价格应为 176，实际为 {raw_prices[0]}"
+
+    # record.result（LLM 看到的）中应为脱敏后的价格指数
+    result_obj = json.loads(record.result)
+    masked_items = result_obj.get("data", {}).get("items", [])
+    masked_prices = [item.get("list_price") for item in masked_items if item.get("sku") == "RAW-1"]
+    assert masked_prices, "脱敏后的结果中应包含 RAW-1"
+    assert masked_prices[0] == "200.00", f"脱敏后价格指数应为 200.00，实际为 {masked_prices[0]}"
+
+
 # --- 只读性静态检查 ---------------------------------------------------------
 
 

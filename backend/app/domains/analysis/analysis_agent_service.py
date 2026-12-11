@@ -542,10 +542,12 @@ class AnalysisAgentService:
                                 try:
                                     parsed = json.loads(content)
                                     is_error = parsed.get("ok") is False
-                                except json.JSONDecodeError, AttributeError:
+                                except (json.JSONDecodeError, AttributeError):
                                     pass
 
-                            # 附带 ToolCallRecord 供前端可观测
+                            # 附带 ToolCallRecord 供前端可观测；
+                            # raw_data 是脱敏前的原始 data 子树，前端用于数据展示，
+                            # LLM 只看 record.result（脱敏版本）。
                             record_data = None
                             matching = [r for r in guard.records if r.tool == tool_name]
                             if matching:
@@ -556,6 +558,7 @@ class AnalysisAgentService:
                                     "code": last.code,
                                     "duration_ms": last.duration_ms,
                                     "result_chars": last.result_chars,
+                                    "raw_data": last.raw_data,
                                 }
 
                             yield {

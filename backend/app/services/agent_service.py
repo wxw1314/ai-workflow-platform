@@ -263,7 +263,8 @@ class AgentService:
         event_queue: asyncio.Queue = asyncio.Queue()
         loop = asyncio.get_running_loop()
 
-        def on_retry(attempt: int, exc: Exception, delay: float, service: str):
+        # 第二个参数是检索层重试回调的固定签名；异常详情不发给模型，避免泄露内部实现。
+        def on_retry(attempt: int, _: Exception, delay: float, service: str):
             event = {
                 "event": "tool_retry",
                 "data": {

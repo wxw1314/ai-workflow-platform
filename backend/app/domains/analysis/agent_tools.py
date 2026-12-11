@@ -91,13 +91,19 @@ _ERROR_HINTS: dict[str, str] = {
 
 @dataclass(slots=True)
 class ToolCallRecord:
-    """一次工具调用的可观测记录，供 SSE 事件、审计和测试断言使用。"""
+    """一次工具调用的可观测记录，供 SSE 事件、审计和测试断言使用。
+
+    result 字段存储脱敏后的 JSON 字符串（LLM 看到的内容）；
+    raw_data 字段存储脱敏前的原始 data 子树（前端数据展示用）。
+    """
 
     tool: str
     status: str  # ok / error / repeated / rejected
     code: str | None = None
     duration_ms: int = 0
     result_chars: int = 0
+    result: str = ""  # 脱敏后的完整 JSON 字符串
+    raw_data: dict[str, Any] | None = None  # 脱敏前的原始 data 子树（仅 status=ok 时有值）
     arguments: dict[str, Any] = field(default_factory=dict)
 
 
@@ -323,12 +329,18 @@ class ToolCallGuard:
         self._executed_seconds += duration_ms / 1000.0
 
         if status == "ok":
+            # 在脱敏前保留原始 data 子树，供前端数据展示使用；
+            # LLM 只看脱敏后的版本，原始数值不进入模型上下文。
+            raw_data = copy.deepcopy(payload.get("data"))
+            payload = _mask_for_llm(payload)
             payload = {
                 "ok": True,
                 "tool": tool_name,
                 **payload,
                 "duration_ms": duration_ms,
             }
+        else:
+            raw_data = None
 
         text = _serialize(payload, self.max_result_chars)
 
@@ -339,6 +351,8 @@ class ToolCallGuard:
                 code=code,
                 duration_ms=duration_ms,
                 result_chars=len(text),
+                result=text,
+                raw_data=raw_data,
                 arguments=dict(arguments),
             )
         )
@@ -448,13 +462,13 @@ def _to_band(value: Any, step: int) -> str:
         return None
 
 
-def _mask_node(node: Any, key: str | None = None) -> Any:
+def _mask_node(node: Any) -> Any:
     """递归遍历序列化后的字典/列表，对命中字段名的值做脱敏替换。
 
     遍历策略：
     - dict  → 对每个 key/value 递归，命中价格/数量/金额键时在进入子节点前替换值。
     - list  → 对每个元素递归（元素自身不带键名，不直接替换）。
-    - 叶值  → 由上层 key 决定是否替换。
+    - 叶值  → 由所在 dict 的键名决定是否替换。
     """
     if isinstance(node, dict):
         result: dict[str, Any] = {}
@@ -466,7 +480,7 @@ def _mask_node(node: Any, key: str | None = None) -> Any:
             elif k in _REVENUE_KEYS:
                 result[k] = _to_band(v, step=100)
             else:
-                result[k] = _mask_node(v, key=k)
+                result[k] = _mask_node(v)
         return result
     if isinstance(node, list):
         return [_mask_node(item) for item in node]
@@ -487,8 +501,8 @@ def _mask_for_llm(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _page_payload(page: QueryPage) -> dict[str, Any]:
-    """分页结果 → 统一外层结构，对业务数值做 LLM 脱敏后返回。"""
-    raw = {
+    """分页结果 → 统一外层结构（不含脱敏）。脱敏由 ToolCallGuard.invoke() 在记录原始值后统一执行。"""
+    return {
         "source": page.source,
         "period": _dump_model(page.period) if page.period else None,
         "is_empty": page.is_empty,
@@ -502,12 +516,11 @@ def _page_payload(page: QueryPage) -> dict[str, Any]:
             "truncated": page.truncated,
         },
     }
-    return _mask_for_llm(raw)
 
 
 def _value_payload(value: QueryValue) -> dict[str, Any]:
-    """聚合结果 → 统一外层结构，对业务数值做 LLM 脱敏后返回。"""
-    raw = {
+    """聚合结果 → 统一外层结构（不含脱敏）。脱敏由 ToolCallGuard.invoke() 在记录原始值后统一执行。"""
+    return {
         "source": value.source,
         "period": _dump_model(value.period) if value.period else None,
         "is_empty": value.is_empty,
@@ -515,7 +528,6 @@ def _value_payload(value: QueryValue) -> dict[str, Any]:
         "notes": list(value.notes),
         "data": _dump_model(value.value),
     }
-    return _mask_for_llm(raw)
 
 
 def build_analysis_tools(
