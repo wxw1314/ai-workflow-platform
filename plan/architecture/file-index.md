@@ -101,7 +101,7 @@
 | `frontend/src/components/Analysis/stream.ts` | SSE 分帧、单事件大小限制及事件 ID 去重；完成由终止帧确认，支持 AbortSignal | 前端 / 经营分析 | EC-053 | 2026-12-10 |
 | `frontend/src/components/Analysis/ReportCard.tsx` | 报告解码与纯文本渲染，按结论、推断、建议和限制展示，支持展开销售订单聚合和竞品快照证据 | 前端 / 经营分析 | EC-053 | 2026-12-10 |
 | `backend/tests/ecommerce/test_demo_dataset.py` | 演示数据集测试：确定性、关系完整、指标与订单一致、幂等、reset 隔离、demo 标识 | 电商 / 演示数据 | EC-016 | 2026-12-03 |
-| `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation（约 26 函数，无电商） | 知识库 | EC-004 | 2026-12-02 |
+| `backend/app/crud.py` | 同步 CRUD：user/item/kb/document/chunk/conversation，知识库分类条件同时应用于列表和总数 | 知识库 | EC-004, EC-055 | 2026-12-11 |
 | `backend/app/crud_async.py` | 异步 CRUD：KB/会话归属查询、`touch_conversation` | 知识库 / Agent | EC-004 | 2026-12-02 |
 | `backend/app/services/agent_service.py` | LangGraph ReAct Agent、`search_knowledge_base` Tool、SSE 事件流、历史截断、Langfuse 配置 | Agent / RAG | EC-004 | 2026-12-02 |
 | `backend/app/services/retrieval_service.py` | 三阶段检索 + 错误分类 + 重试；**不校验 owner** | RAG | EC-004 | 2026-12-02 |
@@ -112,7 +112,10 @@
 | `backend/app/services/document_service.py` | 上传校验/落盘/删除（路径逃逸防护） | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/services/document_processing.py` | 文档处理编排 | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/api/routes/knowledge_base_agent.py` | Agent 非流式 + SSE 流式端点；KB/会话归属校验；限流 | Agent / SSE | EC-004 | 2026-12-02 |
-| `backend/app/api/routes/knowledge_bases.py` | KB CRUD（router prefix 风格） | 知识库 | EC-004 | 2026-12-02 |
+| `backend/app/api/routes/knowledge_bases.py` | 知识库 CRUD，分类筛选、分页上限及认证账号归属 | 知识库 | EC-004, EC-055 | 2026-12-11 |
+| `frontend/src/routes/_layout/knowledge-bases.tsx` | 经营分类编辑、服务端分页筛选、旧请求取消与账号状态隔离 | 前端 / 知识库 | EC-055 | 2026-12-11 |
+| `frontend/src/routes/_layout/monitoring-tasks.tsx`、`frontend/src/components/Monitoring/MonitoringTasks.tsx` | 任务分页、启停确认及运行记录，轮询并读取服务端状态 | 前端 / 监控 | EC-055 | 2026-12-11 |
+| `frontend/src/routes/_layout/alerts.tsx`、`frontend/src/components/Monitoring/Alerts.tsx` | 告警列表、证据详情、确认与解决、服务端状态刷新 | 前端 / 告警 | EC-055 | 2026-12-11 |
 | `backend/app/api/routes/conversations.py` | 会话 CRUD；Router 内直接查 KB 归属（耦合点） | 知识库 / Agent | EC-004 | 2026-12-02 |
 | `backend/app/api/routes/documents.py` | 文档上传/列表/删除/切片查询 | 知识库 | EC-004 | 2026-12-02 |
 | `backend/app/api/routes/users.py` | 用户注册/资料/改密/删除（token_version 自增） | 身份与权限 | EC-004 | 2026-12-02 |
