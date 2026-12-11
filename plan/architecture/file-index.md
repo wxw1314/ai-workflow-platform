@@ -129,15 +129,19 @@
 | `backend/tests/ecommerce/test_dependency_direction.py` | 静态依赖检查：services 不 import app.api、crud.py 无电商模型、domains 包存在 | 架构约束 | EC-004 | 2026-12-02 |
 | `backend/tests/ecommerce/test_session_boundary.py` | 同步/异步会话边界：短生命周期同步 Session + `asyncio.to_thread` 机制验证 | 架构约束 | EC-004 | 2026-12-02 |
 | `backend/tests/conftest.py` | 测试夹具：DB 初始化、超管密码同步、按 ID 清理、Cookie 重置 | 测试基础设施 | EC-004 | 2026-12-02 |
-| `backend/app/domains/pricing/schemas.py` | 定价情景计算契约：FeeInput、CompetitorGapRef、PricingInput/Scenario/Result、候选价 ≤10 上限 | 定价 | EC-040 | 2026-12-08 |
+| `backend/app/domains/pricing/schemas.py` | 定价情景计算契约：FeeInput、CompetitorGapRef、PricingInput/Scenario/Result、候选价 ≤10 上限。EC-054 增加试算请求与响应契约，支持 0% 和 100% 毛利底线 | 定价 | EC-040, EC-054 | 2026-12-11 |
 | `backend/app/domains/pricing/pricing_service.py` | 纯 Python 定价情景计算：毛利/毛利率、最低毛利规则、费用叠加、not_computable 语义 | 定价 | EC-040 | 2026-12-08 |
 | `backend/app/domains/pricing/cost_service.py` | product_costs 生效版本读取 + pricing_fee_configs 费用加载（owner 隔离） | 定价 | EC-040 | 2026-12-08 |
+| `backend/app/api/routes/pricing.py` | 商品定价试算入口，认证身份提供商品归属，返回生效成本和费用口径下的候选价结果 | 定价 | EC-054 | 2026-12-11 |
+| `backend/app/domains/pricing/preview_service.py` | 读取当前账号商品、生效成本和费用配置，复用定价计算服务并附数据时间 | 定价 | EC-054 | 2026-12-11 |
+| `frontend/src/routes/_layout/pricing.tsx` | 候选售价、毛利与底线比较，展示口径、风险和数据时间 | 前端 / 定价 | EC-054 | 2026-12-11 |
+| `frontend/src/routes/_layout/approvals.tsx`、`frontend/src/components/Approvals/` | 审批列表、变更详情、人工决定、执行与审计，操作后重新读取服务端状态 | 前端 / 审批 | EC-054 | 2026-12-11 |
 | `backend/tests/ecommerce/test_pricing_service.py` | 21 项：Decimal 精度、边界值、人工复算、候选价上限 | 定价 | EC-040 | 2026-12-08 |
 | `backend/tests/ecommerce/test_pricing_cost_service.py` | 11 项：成本版本选择、费用加载、租户隔离 | 定价 | EC-040 | 2026-12-08 |
 | `backend/app/models_approval.py` | 审批域模型：`ApprovalStatus`/`ApprovalActionType`/`ApprovalTargetType`/`ApprovalActionKind` 枚举；`ApprovalRequest`（payload JSONB + payload_hash + 乐观锁 version）、`ApprovalAction`（只追加审计，单调 `seq`，owner 复合外键） | 审批 | EC-041 | 2026-12-09 |
-| `backend/app/domains/approvals/schemas.py` | 审批契约：`ApprovalPayload`（before/after，禁 float、深度≤4、≤16KiB）、`ApprovalRequestCreate`（动作/目标配对校验）、响应体与 `MAX_PAGE_LIMIT` | 审批 | EC-041 | 2026-12-09 |
-| `backend/app/domains/approvals/service.py` | 审批状态机 Service：canonical JSON + SHA-256、乐观锁转移、惰性过期、自批开关、审计写入与可见性规则；不执行外部写 | 审批 | EC-041 | 2026-12-09 |
-| `backend/app/api/routes/approvals.py` | `/approvals/requests` 创建/列表/详情、`/approve`、`/reject`、`/actions`；404/403/409/422 语义映射，审计链只读，写操作校验 Origin（Cookie 会话防 CSRF） | 审批 | EC-041 | 2026-12-09 |
+| `backend/app/domains/approvals/schemas.py` | 审批契约：`ApprovalPayload`（before/after，禁 float、深度≤4、≤16KiB）、`ApprovalRequestCreate`（动作/目标配对校验）、响应体与 `MAX_PAGE_LIMIT`。EC-054 审批 payload 支持可选的 UTC 数据时间、影响及风险 | 审批 | EC-041, EC-054 | 2026-12-11 |
+| `backend/app/domains/approvals/service.py` | 审批状态机 Service：canonical JSON + SHA-256、乐观锁转移、惰性过期、自批开关、审计写入与可见性规则；不执行外部写。EC-054 详情按当前账号和服务端时钟计算操作权限与到期提示 | 审批 | EC-041, EC-054 | 2026-12-11 |
+| `backend/app/api/routes/approvals.py` | `/approvals/requests` 创建/列表/详情、`/approve`、`/reject`、`/actions`；404/403/409/422 语义映射，审计链只读，写操作校验 Origin（Cookie 会话防 CSRF）。EC-054 详情返回服务端操作权限与到期提示 | 审批 | EC-041, EC-054 | 2026-12-11 |
 | `backend/app/alembic/versions/d1f4c7a9e2b6_add_approval_tables.py` | 新建 `approval_requests`、`approval_actions`（Identity seq、CHECK、owner 复合外键）与 `user.is_approver`，含完整 downgrade（当前 head） | 审批 | EC-041 | 2026-12-09 |
 | `backend/tests/ecommerce/test_approval_service.py` | 34 项：状态机合法/非法转换、过期、自批开关、hash 篡改、乐观锁并发、越权与可见性、执行前后状态 | 审批 | EC-041 | 2026-12-09 |
 | `backend/tests/ecommerce/test_approval_api.py` | 18 项：认证、创建、批准/拒绝、403 自批与他批、404 越权、409 重复、422 校验、审计链只读、`is_approver` 授权路径、Cookie 会话 Origin 校验 | 审批 | EC-041 | 2026-12-09 |
