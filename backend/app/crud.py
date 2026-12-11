@@ -117,24 +117,18 @@ def get_knowledge_bases(
     owner_id: uuid.UUID,
     skip: int = 0,
     limit: int = 100,
+    category: str | None = None,
 ) -> KnowledgeBasesPublic:
-    # 统计当前用户拥有的知识库数量
-    count_statement = (
-        select(func.count())
-        .select_from(KnowledgeBase)
-        .where(KnowledgeBase.owner_id == owner_id)
-    )
-    count = session.exec(count_statement).one()
-
-    # 查询当前用户的知识库，按创建时间倒序排列
-    statement = (
-        select(KnowledgeBase)
-        .where(KnowledgeBase.owner_id == owner_id)
-        .order_by(col(KnowledgeBase.created_at).desc())
+    # 分类条件同时用于计数和列表，避免分页总数包含其他分类或账号的数据。
+    statement = select(KnowledgeBase).where(KnowledgeBase.owner_id == owner_id)
+    if category is not None:
+        statement = statement.where(KnowledgeBase.category == category)
+    count = session.exec(select(func.count()).select_from(statement.subquery())).one()
+    knowledge_bases = session.exec(
+        statement.order_by(col(KnowledgeBase.created_at).desc(), KnowledgeBase.id)
         .offset(skip)
         .limit(limit)
-    )
-    knowledge_bases = session.exec(statement).all()
+    ).all()
 
     # 返回公开模型
     knowledge_bases_public = [

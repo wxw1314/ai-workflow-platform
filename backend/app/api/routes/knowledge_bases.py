@@ -1,19 +1,19 @@
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from app import crud
 from app.api.deps import CurrentUser, SessionDep
 from app.models import (
+    KnowledgeBaseCategory,
     KnowledgeBaseCreate,
     KnowledgeBasePublic,
-    KnowledgeBaseUpdate,
     KnowledgeBasesPublic,
+    KnowledgeBaseUpdate,
     Message,
 )
-
 
 router = APIRouter(
     prefix="/knowledge-bases",
@@ -42,8 +42,9 @@ def create_knowledge_base(
 def read_knowledge_bases(
     session: SessionDep,
     current_user: CurrentUser,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+    category: KnowledgeBaseCategory | None = None,
 ) -> Any:
     """
     Retrieve knowledge bases belonging to the current user.
@@ -53,6 +54,7 @@ def read_knowledge_bases(
         owner_id=current_user.id,
         skip=skip,
         limit=limit,
+        category=category,
     )
 
 
