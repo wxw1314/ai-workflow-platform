@@ -2,8 +2,10 @@ import {
   BarChart3,
   BookOpen,
   Briefcase,
+  ClipboardCheck,
   Home,
   Package,
+  Tags,
   Target,
   Users,
 } from "lucide-react"
@@ -27,6 +29,8 @@ const baseItems: Item[] = [
   { icon: BookOpen, title: "Knowledge Bases", path: "/knowledge-bases" },
   { icon: BarChart3, title: "经营分析", path: "/analysis" },
   { icon: Target, title: "竞品监控", path: "/competitors" },
+  { icon: Tags, title: "定价方案", path: "/pricing" },
+  { icon: ClipboardCheck, title: "审批中心", path: "/approvals" },
 ]
 
 export function AppSidebar() {

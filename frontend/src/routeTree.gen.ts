@@ -17,9 +17,11 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutAnalysisRouteImport } from './routes/_layout/analysis'
+import { Route as LayoutApprovalsRouteImport } from './routes/_layout/approvals'
 import { Route as LayoutCompetitorsRouteImport } from './routes/_layout/competitors'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
 import { Route as LayoutKnowledgeBasesRouteImport } from './routes/_layout/knowledge-bases'
+import { Route as LayoutPricingRouteImport } from './routes/_layout/pricing'
 import { Route as LayoutProductsRouteImport } from './routes/_layout/products'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutWorkflowsRouteImport } from './routes/_layout/workflows'
@@ -67,6 +69,11 @@ const LayoutAnalysisRoute = LayoutAnalysisRouteImport.update({
   path: '/analysis',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutApprovalsRoute = LayoutApprovalsRouteImport.update({
+  id: '/approvals',
+  path: '/approvals',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutCompetitorsRoute = LayoutCompetitorsRouteImport.update({
   id: '/competitors',
   path: '/competitors',
@@ -80,6 +87,11 @@ const LayoutItemsRoute = LayoutItemsRouteImport.update({
 const LayoutKnowledgeBasesRoute = LayoutKnowledgeBasesRouteImport.update({
   id: '/knowledge-bases',
   path: '/knowledge-bases',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutPricingRoute = LayoutPricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutProductsRoute = LayoutProductsRouteImport.update({
@@ -129,9 +141,11 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
   '/analysis': typeof LayoutAnalysisRoute
+  '/approvals': typeof LayoutApprovalsRoute
   '/competitors': typeof LayoutCompetitorsRoute
   '/items': typeof LayoutItemsRoute
   '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/pricing': typeof LayoutPricingRoute
   '/products': typeof LayoutProductsRoute
   '/settings': typeof LayoutSettingsRoute
   '/workflows': typeof LayoutWorkflowsRoute
@@ -147,9 +161,11 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
   '/analysis': typeof LayoutAnalysisRoute
+  '/approvals': typeof LayoutApprovalsRoute
   '/competitors': typeof LayoutCompetitorsRoute
   '/items': typeof LayoutItemsRoute
   '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/pricing': typeof LayoutPricingRoute
   '/products': typeof LayoutProductsRoute
   '/settings': typeof LayoutSettingsRoute
   '/workflows': typeof LayoutWorkflowsRoute
@@ -167,9 +183,11 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/_layout/admin': typeof LayoutAdminRoute
   '/_layout/analysis': typeof LayoutAnalysisRoute
+  '/_layout/approvals': typeof LayoutApprovalsRoute
   '/_layout/competitors': typeof LayoutCompetitorsRoute
   '/_layout/items': typeof LayoutItemsRoute
   '/_layout/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/_layout/pricing': typeof LayoutPricingRoute
   '/_layout/products': typeof LayoutProductsRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/workflows': typeof LayoutWorkflowsRoute
@@ -189,9 +207,11 @@ export interface FileRouteTypes {
     | '/signup'
     | '/admin'
     | '/analysis'
+    | '/approvals'
     | '/competitors'
     | '/items'
     | '/knowledge-bases'
+    | '/pricing'
     | '/products'
     | '/settings'
     | '/workflows'
@@ -207,9 +227,11 @@ export interface FileRouteTypes {
     | '/signup'
     | '/admin'
     | '/analysis'
+    | '/approvals'
     | '/competitors'
     | '/items'
     | '/knowledge-bases'
+    | '/pricing'
     | '/products'
     | '/settings'
     | '/workflows'
@@ -226,9 +248,11 @@ export interface FileRouteTypes {
     | '/signup'
     | '/_layout/admin'
     | '/_layout/analysis'
+    | '/_layout/approvals'
     | '/_layout/competitors'
     | '/_layout/items'
     | '/_layout/knowledge-bases'
+    | '/_layout/pricing'
     | '/_layout/products'
     | '/_layout/settings'
     | '/_layout/workflows'
@@ -305,6 +329,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAnalysisRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/approvals': {
+      id: '/_layout/approvals'
+      path: '/approvals'
+      fullPath: '/approvals'
+      preLoaderRoute: typeof LayoutApprovalsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/competitors': {
       id: '/_layout/competitors'
       path: '/competitors'
@@ -324,6 +355,13 @@ declare module '@tanstack/react-router' {
       path: '/knowledge-bases'
       fullPath: '/knowledge-bases'
       preLoaderRoute: typeof LayoutKnowledgeBasesRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/pricing': {
+      id: '/_layout/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof LayoutPricingRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/products': {
@@ -411,9 +449,11 @@ const LayoutKnowledgeBasesRouteWithChildren =
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
   LayoutAnalysisRoute: typeof LayoutAnalysisRoute
+  LayoutApprovalsRoute: typeof LayoutApprovalsRoute
   LayoutCompetitorsRoute: typeof LayoutCompetitorsRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
   LayoutKnowledgeBasesRoute: typeof LayoutKnowledgeBasesRouteWithChildren
+  LayoutPricingRoute: typeof LayoutPricingRoute
   LayoutProductsRoute: typeof LayoutProductsRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutWorkflowsRoute: typeof LayoutWorkflowsRoute
@@ -424,9 +464,11 @@ interface LayoutRouteChildren {
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
   LayoutAnalysisRoute: LayoutAnalysisRoute,
+  LayoutApprovalsRoute: LayoutApprovalsRoute,
   LayoutCompetitorsRoute: LayoutCompetitorsRoute,
   LayoutItemsRoute: LayoutItemsRoute,
   LayoutKnowledgeBasesRoute: LayoutKnowledgeBasesRouteWithChildren,
+  LayoutPricingRoute: LayoutPricingRoute,
   LayoutProductsRoute: LayoutProductsRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutWorkflowsRoute: LayoutWorkflowsRoute,

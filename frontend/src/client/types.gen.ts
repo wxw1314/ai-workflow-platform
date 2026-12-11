@@ -364,6 +364,18 @@ export type ApprovalPayload = {
      * Note
      */
     note?: string | null;
+    /**
+     * Data Timestamp
+     */
+    data_timestamp?: string | null;
+    /**
+     * Impact
+     */
+    impact?: string | null;
+    /**
+     * Risk
+     */
+    risk?: string | null;
 };
 
 /**
@@ -393,6 +405,81 @@ export type ApprovalRequestCreate = {
      * Expires At
      */
     expires_at?: string | null;
+};
+
+/**
+ * ApprovalRequestDetail
+ */
+export type ApprovalRequestDetail = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Requester Id
+     */
+    requester_id: string;
+    /**
+     * Approver Id
+     */
+    approver_id: string | null;
+    action_type: ApprovalActionType;
+    target_type: ApprovalTargetType;
+    /**
+     * Target Id
+     */
+    target_id: string;
+    /**
+     * Payload
+     */
+    payload: {
+        [key: string]: unknown;
+    };
+    /**
+     * Payload Hash
+     */
+    payload_hash: string;
+    status: ApprovalStatus;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Decided At
+     */
+    decided_at: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Can Review
+     */
+    can_review: boolean;
+    /**
+     * Can Execute
+     */
+    can_execute: boolean;
+    /**
+     * Deadline Passed
+     */
+    deadline_passed: boolean;
 };
 
 /**
@@ -686,6 +773,44 @@ export type CompetitorCreate = {
      * Note
      */
     note?: string | null;
+};
+
+/**
+ * CompetitorGapRef
+ *
+ * 竞品价差引用（来自 EC-027 compute_price_gap 的结果快照）。
+ *
+ * 只承载可追溯的数字和来源说明；定价计算不重新抓取竞品价。
+ */
+export type CompetitorGapRef = {
+    /**
+     * Competitor Product Id
+     */
+    competitor_product_id: string;
+    /**
+     * Competitor Price
+     */
+    competitor_price?: string | null;
+    /**
+     * Gap Amount
+     */
+    gap_amount?: string | null;
+    /**
+     * Gap Pct
+     */
+    gap_pct?: string | null;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Source Note
+     */
+    source_note: string;
+    /**
+     * Snapshot Id
+     */
+    snapshot_id?: string | null;
 };
 
 /**
@@ -2301,6 +2426,126 @@ export type PriceGapItem = {
      * Limitations
      */
     limitations: Array<string>;
+};
+
+/**
+ * PricingPreview
+ */
+export type PricingPreview = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Unit Cost
+     */
+    unit_cost?: string | null;
+    /**
+     * Scenarios
+     */
+    scenarios: Array<PricingScenario>;
+    /**
+     * Min Margin Rate Applied
+     */
+    min_margin_rate_applied?: string | null;
+    /**
+     * Min Margin Rule Source
+     */
+    min_margin_rule_source?: string | null;
+    /**
+     * Fee Caliber
+     */
+    fee_caliber?: Array<string>;
+    /**
+     * Limitations
+     */
+    limitations?: Array<string>;
+    /**
+     * Current Price
+     */
+    current_price: string | null;
+    /**
+     * Product Updated At
+     */
+    product_updated_at: string;
+    /**
+     * Cost Effective From
+     */
+    cost_effective_from: string | null;
+    /**
+     * Calculated At
+     */
+    calculated_at: string;
+};
+
+/**
+ * PricingPreviewInput
+ *
+ * 试算只接收价格和人工毛利底线，成本与费率由服务端读取。
+ */
+export type PricingPreviewInput = {
+    /**
+     * Candidate Prices
+     */
+    candidate_prices: Array<number | string>;
+    /**
+     * Min Margin Percent
+     */
+    min_margin_percent?: number | string | null;
+};
+
+/**
+ * PricingScenario
+ *
+ * 单个候选售价的定价情景结果。
+ *
+ * status：
+ * - computed：数字齐全且（若有规则）满足最低毛利。
+ * - infeasible：数字可算，但违反最低毛利规则；reason=below_min_margin。
+ * - not_computable：成本/币种等缺失，无确定性结论；reason 见 schema。
+ * gross_profit / gross_margin_rate 在 not_computable 时为 None。
+ */
+export type PricingScenario = {
+    /**
+     * Candidate Price
+     */
+    candidate_price: string;
+    /**
+     * Status
+     */
+    status: 'computed' | 'infeasible' | 'not_computable';
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Total Fees
+     */
+    total_fees?: string | null;
+    /**
+     * Gross Profit
+     */
+    gross_profit?: string | null;
+    /**
+     * Gross Margin Rate
+     */
+    gross_margin_rate?: string | null;
+    /**
+     * Competitor Gaps
+     */
+    competitor_gaps?: Array<CompetitorGapRef>;
+    /**
+     * Assumptions
+     */
+    assumptions?: Array<string>;
+    /**
+     * Limitations
+     */
+    limitations?: Array<string>;
 };
 
 /**
@@ -4671,6 +4916,36 @@ export type productsUpdateProductEndpointResponses = {
 
 export type productsUpdateProductEndpointResponse = productsUpdateProductEndpointResponses[keyof productsUpdateProductEndpointResponses];
 
+export type pricingPreviewPricingEndpointData = {
+    body: PricingPreviewInput;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/pricing/products/{product_id}/preview';
+};
+
+export type pricingPreviewPricingEndpointErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pricingPreviewPricingEndpointError = pricingPreviewPricingEndpointErrors[keyof pricingPreviewPricingEndpointErrors];
+
+export type pricingPreviewPricingEndpointResponses = {
+    /**
+     * Successful Response
+     */
+    200: PricingPreview;
+};
+
+export type pricingPreviewPricingEndpointResponse = pricingPreviewPricingEndpointResponses[keyof pricingPreviewPricingEndpointResponses];
+
 export type ordersListOrdersEndpointData = {
     body?: never;
     path?: never;
@@ -6197,7 +6472,7 @@ export type approvalsGetApprovalRequestEndpointResponses = {
     /**
      * Successful Response
      */
-    200: ApprovalRequestPublic;
+    200: ApprovalRequestDetail;
 };
 
 export type approvalsGetApprovalRequestEndpointResponse = approvalsGetApprovalRequestEndpointResponses[keyof approvalsGetApprovalRequestEndpointResponses];
