@@ -374,9 +374,121 @@ def _dump_model(obj: Any) -> Any:
     return obj
 
 
+# --------------------------------------------------------------------------
+# LLM 输出脱敏
+#
+# 目的：不把绝对价格和绝对销售数字直接喂给模型。
+# - 价格字段    → 价格指数（基数 88）：index = price ÷ 88 × 100，保留 2 位
+# - 销量字段    → 固定步长区间（步长 10 件）：120 → "120-129"
+# - 销售额字段  → 固定步长区间（步长 100 元）：4567 → "4500-4599"
+#
+# 只影响 Agent 工具层的序列化输出，不改任何业务查询逻辑或前端 API。
+# 脱敏在 `_page_payload` / `_value_payload` 之后、进入 guard 之前统一应用。
+# --------------------------------------------------------------------------
+
+# 需要转为价格指数的字段名（绝对金额，不适合让模型直接看到原值）
+_PRICE_KEYS = frozenset({
+    "list_price", "price", "unit_price", "unit_cost",
+    "own_price", "gap_amount", "absolute_change",
+    "candidate_price", "total_fees", "gross_profit",
+})
+
+# 销量/件数字段（整数，步长 10 件）
+_QUANTITY_KEYS = frozenset({
+    "units_sold", "total_units_sold", "quantity",
+    "net_qty", "units",
+})
+
+# 销售额/金额字段（Decimal，步长 100 元）
+_REVENUE_KEYS = frozenset({
+    "total_revenue", "revenue",
+})
+
+# 价格指数基数：88 元对应指数 100
+_PRICE_BASE = Decimal("88")
+
+
+def _to_price_index(value: Any) -> str:
+    """把绝对价格换算为价格指数（基数 88 → 指数 100），保留 2 位小数。
+
+    例：88 元 → 100.00，99 元 → 112.50，66 元 → 75.00。
+    模型得到的是相对比例，而不是可以推算运营成本的原始金额。
+    value 为 None 或无法换算时返回 None，不能补 0 冒充空值。
+    """
+    if value is None:
+        return None
+    try:
+        price = Decimal(str(value))
+        index = (price / _PRICE_BASE * 100).quantize(Decimal("0.01"))
+        return str(index)
+    except Exception:
+        return None
+
+
+def _to_band(value: Any, step: int) -> str:
+    """把绝对数值归入固定步长区间，返回 "下界-上界" 字符串。
+
+    例（step=10）：123 → "120-129"；（step=100）：4567 → "4500-4599"。
+    区间不可逆推出原值，但足够让模型判断大小、比较趋势。
+    value 为 None 时返回 None。
+    """
+    if value is None:
+        return None
+    try:
+        n = int(Decimal(str(value)))
+        # 负数（如退款净额）同样按步长切区间
+        if n < 0:
+            lo = -((-n // step + 1) * step)
+            hi = lo + step - 1
+        else:
+            lo = (n // step) * step
+            hi = lo + step - 1
+        return f"{lo}-{hi}"
+    except Exception:
+        return None
+
+
+def _mask_node(node: Any, key: str | None = None) -> Any:
+    """递归遍历序列化后的字典/列表，对命中字段名的值做脱敏替换。
+
+    遍历策略：
+    - dict  → 对每个 key/value 递归，命中价格/数量/金额键时在进入子节点前替换值。
+    - list  → 对每个元素递归（元素自身不带键名，不直接替换）。
+    - 叶值  → 由上层 key 决定是否替换。
+    """
+    if isinstance(node, dict):
+        result: dict[str, Any] = {}
+        for k, v in node.items():
+            if k in _PRICE_KEYS:
+                result[k] = _to_price_index(v)
+            elif k in _QUANTITY_KEYS:
+                result[k] = _to_band(v, step=10)
+            elif k in _REVENUE_KEYS:
+                result[k] = _to_band(v, step=100)
+            else:
+                result[k] = _mask_node(v, key=k)
+        return result
+    if isinstance(node, list):
+        return [_mask_node(item) for item in node]
+    return node
+
+
+def _mask_for_llm(payload: dict[str, Any]) -> dict[str, Any]:
+    """对工具序列化结果做 LLM 输出脱敏，返回脱敏后的新字典。
+
+    只处理 data 子树（业务数据），不改 source/period/notes/ok/tool 等元信息，
+    避免影响结构化断言和错误信封。
+    """
+    if "data" not in payload:
+        return payload
+    masked = dict(payload)
+    masked["data"] = _mask_node(payload["data"])
+    return masked
+
+
 def _page_payload(page: QueryPage) -> dict[str, Any]:
-    """分页结果 → 统一外层结构；保留来源、时段、缺失字段和截断标记。"""
-    return {
+    """分页结果 → 统一外层结构，对业务数值做 LLM 脱敏后返回。"""
+    raw = {
         "source": page.source,
         "period": _dump_model(page.period) if page.period else None,
         "is_empty": page.is_empty,
@@ -390,11 +502,12 @@ def _page_payload(page: QueryPage) -> dict[str, Any]:
             "truncated": page.truncated,
         },
     }
+    return _mask_for_llm(raw)
 
 
 def _value_payload(value: QueryValue) -> dict[str, Any]:
-    """聚合结果 → 统一外层结构；值本身原样返回，不做单位换算。"""
-    return {
+    """聚合结果 → 统一外层结构，对业务数值做 LLM 脱敏后返回。"""
+    raw = {
         "source": value.source,
         "period": _dump_model(value.period) if value.period else None,
         "is_empty": value.is_empty,
@@ -402,6 +515,7 @@ def _value_payload(value: QueryValue) -> dict[str, Any]:
         "notes": list(value.notes),
         "data": _dump_model(value.value),
     }
+    return _mask_for_llm(raw)
 
 
 def build_analysis_tools(
