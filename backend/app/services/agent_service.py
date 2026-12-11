@@ -24,6 +24,27 @@ MAX_HISTORY_MESSAGES = 40
 MAX_HISTORY_CHARS = 60_000
 MAX_INPUT_QUERY_CHARS = 2000
 
+# 不可信资料块的边界标记；系统提示依赖这两个字符串界定"数据"范围。
+_UNTRUSTED_START = "<<<资料内容开始>>>"
+_UNTRUSTED_END = "<<<资料内容结束>>>"
+# 中性化替代写法：保留可读性，但不再被识别为边界。
+_NEUTRAL_START = "［资料内容开始］"
+_NEUTRAL_END = "［资料内容结束］"
+
+
+def _neutralize_markers(content: str) -> str:
+    """替换正文中自带的边界标记，防止文档伪造"指令区"。
+
+    与 app/domains/analysis/knowledge_service.py 中的实现保持一致。
+    这里重复一份而不是跨层 import，是为了避免 services/ 反向依赖 domains/，
+    两处都是三行纯字符串替换，维护成本低于引入新的共享模块。
+    """
+    if not content:
+        return content
+    return content.replace(_UNTRUSTED_START, _NEUTRAL_START).replace(
+        _UNTRUSTED_END, _NEUTRAL_END
+    )
+
 
 def _message_text(message) -> str:
     content = message.content
@@ -125,7 +146,9 @@ class AgentService:
                 (
                     f"[资料 {index}]\n"
                     "<<<资料内容开始>>>\n"
-                    f"{chunk['content']}\n"
+                    # 正文自带的边界标记必须中性化：否则文档里写一个结束标记，
+                    # 就能提前闭合"不可信资料"块，让后续文本看起来像系统指令。
+                    f"{_neutralize_markers(chunk['content'])}\n"
                     "<<<资料内容结束>>>\n"
                     f"相关度：{chunk['score']}"
                 )
