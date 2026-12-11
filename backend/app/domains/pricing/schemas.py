@@ -9,9 +9,10 @@
 """
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -62,7 +63,7 @@ class FeeInput(PricingModel):
 
     fee_type: FeeType
     rate: Decimal | None = Field(
-        default=None, ge=0, le=1, max_digits=6, decimal_places=6
+        default=None, ge=0, le=1, max_digits=7, decimal_places=6
     )
     fixed_amount: Decimal | None = Field(
         default=None, ge=0, max_digits=12, decimal_places=2
@@ -119,8 +120,9 @@ class PricingInput(PricingModel):
     candidate_prices: list[Decimal] = Field()
     fees: list[FeeInput] = Field(default_factory=list)
     competitor_gaps: list[CompetitorGapRef] = Field(default_factory=list)
+    # 留一位整数，确保 0% 和 100% 边界与六位小数精度同时有效。
     min_margin_rate: Decimal | None = Field(
-        default=None, ge=0, le=1, max_digits=6, decimal_places=6
+        default=None, ge=0, le=1, max_digits=7, decimal_places=6
     )
     min_margin_rule_source: str | None = Field(default=None, max_length=MAX_NOTE_LENGTH)
 
@@ -153,15 +155,10 @@ class PricingScenario(PricingModel):
     candidate_price: Decimal = Field(max_digits=12, decimal_places=2)
     status: Literal["computed", "infeasible", "not_computable"]
     reason: str | None = None
-    total_fees: Decimal | None = Field(
-        default=None, max_digits=12, decimal_places=2
-    )
-    gross_profit: Decimal | None = Field(
-        default=None, max_digits=12, decimal_places=2
-    )
-    gross_margin_rate: Decimal | None = Field(
-        default=None, max_digits=8, decimal_places=4
-    )
+    # 派生结果可能超过单笔金额位数，例如多项费用叠加或小额售价出现大幅负毛利。
+    total_fees: Decimal | None = Field(default=None, decimal_places=2)
+    gross_profit: Decimal | None = Field(default=None, decimal_places=2)
+    gross_margin_rate: Decimal | None = Field(default=None, decimal_places=4)
     competitor_gaps: tuple[CompetitorGapRef, ...] = ()
     assumptions: tuple[str, ...] = Field(default=(), max_length=20)
     limitations: tuple[str, ...] = Field(default=(), max_length=20)
@@ -177,7 +174,7 @@ class PricingResult(PricingModel):
     )
     scenarios: tuple[PricingScenario, ...]
     min_margin_rate_applied: Decimal | None = Field(
-        default=None, max_digits=6, decimal_places=6
+        default=None, max_digits=7, decimal_places=6
     )
     min_margin_rule_source: str | None = None
     fee_caliber: tuple[str, ...] = Field(default=(), max_length=20)
@@ -188,3 +185,21 @@ class PricingResult(PricingModel):
         if not self.scenarios:
             raise ValueError("pricing result must contain at least one scenario")
         return self
+
+
+class PricingPreviewInput(PricingModel):
+    """试算只接收价格和人工毛利底线，成本与费率由服务端读取。"""
+
+    candidate_prices: list[
+        Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+    ] = Field(min_length=1, max_length=MAX_CANDIDATE_PRICES)
+    min_margin_percent: Decimal | None = Field(
+        default=None, ge=0, le=100, decimal_places=4
+    )
+
+
+class PricingPreview(PricingResult):
+    current_price: Decimal | None
+    product_updated_at: datetime
+    cost_effective_from: datetime | None
+    calculated_at: datetime

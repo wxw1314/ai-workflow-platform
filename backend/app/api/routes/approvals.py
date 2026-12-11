@@ -36,6 +36,7 @@ from app.domains.approvals.schemas import (
     ApprovalApproveRequest,
     ApprovalRejectRequest,
     ApprovalRequestCreate,
+    ApprovalRequestDetail,
     ApprovalRequestPublic,
     ApprovalRequestsPublic,
 )
@@ -164,14 +165,14 @@ def list_approval_requests_endpoint(
     )
 
 
-@router.get("/requests/{request_id}", response_model=ApprovalRequestPublic)
+@router.get("/requests/{request_id}")
 def get_approval_request_endpoint(
     session: SessionDep,
     current_user: CurrentUser,
     request_id: uuid.UUID,
-) -> Any:
+) -> ApprovalRequestDetail:
     try:
-        return service.get_approval_request(
+        return service.get_approval_detail(
             session=session, viewer=current_user, request_id=request_id
         )
     except Exception as exc:  # noqa: BLE001

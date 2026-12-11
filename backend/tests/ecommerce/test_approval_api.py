@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Generator
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +10,7 @@ from sqlmodel import Session
 
 from app import crud
 from app.core.config import settings
+from app.domains.approvals import service
 from app.models import User, UserCreate
 from tests.utils.user import user_authentication_headers
 from tests.utils.utils import get_superuser_token_headers
@@ -325,3 +327,40 @@ def test_cookie_session_with_trusted_origin_allowed(
     )
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "approved"
+
+
+def test_detail_reports_review_permission_and_expiry(
+    client: TestClient, requester: User, approver: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "APPROVAL_ALLOW_SELF_APPROVAL", False)
+    owner_headers = _headers(client, requester.email)
+    approver_headers = _headers(client, approver.email)
+
+    payload = _body()["payload"] | {
+        "data_timestamp": "2026-12-01T08:00:00+08:00",
+        "impact": "影响一个商品",
+        "risk": "售价上升后需观察转化率",
+    }
+    request = _create(client, owner_headers, payload=payload)
+    assert request["payload"] == payload | {"data_timestamp": "2026-12-01T00:00:00Z"}
+    url = f"{API}/approvals/requests/{request['id']}"
+    assert client.get(url, headers=owner_headers).json()["can_review"] is False
+    assert client.get(url, headers=approver_headers).json()["can_review"] is True
+
+    own_request = _create(client, approver_headers)
+    own_url = f"{API}/approvals/requests/{own_request['id']}"
+    assert client.get(own_url, headers=approver_headers).json()["can_review"] is False
+    assert client.post(f"{own_url}/approve", headers=approver_headers).status_code == 403
+
+    # 推进业务时钟，验证详情提示与写接口的过期判定一致。
+    class FutureClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return service.as_utc(datetime.fromisoformat(request["expires_at"])) + timedelta(seconds=1)
+
+    monkeypatch.setattr(service, "datetime", FutureClock)
+    detail = client.get(url, headers=approver_headers).json()
+    assert detail["deadline_passed"] is True
+    assert detail["can_review"] is False
+    assert client.post(f"{url}/approve", headers=approver_headers).status_code == 409
+    assert client.get(url, headers=approver_headers).json()["status"] == "expired"

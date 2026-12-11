@@ -24,6 +24,7 @@ from app.domains.approvals.schemas import (
     MAX_PAYLOAD_BYTES,
     ApprovalPayload,
     ApprovalRequestCreate,
+    ApprovalRequestDetail,
     as_utc,
 )
 from app.domains.audit.service import write_audit_log
@@ -113,7 +114,7 @@ def compute_payload_hash(payload: dict[str, Any]) -> str:
 
 def normalize_payload(payload: ApprovalPayload) -> dict[str, Any]:
     """规范化 payload：结构已由 schema 校验，这里固定落库形态。"""
-    raw = payload.model_dump()
+    raw = payload.storage_payload()
     encoded = canonical_payload(raw)
     if len(encoded.encode("utf-8")) > MAX_PAYLOAD_BYTES:
         raise ApprovalValidationError(
@@ -280,6 +281,33 @@ def get_approval_request(
     if request is None or not _can_view(viewer, request):
         raise ApprovalNotFoundError("Approval request not found")
     return request
+
+
+def get_approval_detail(
+    *, session: Session, viewer: User, request_id: uuid.UUID
+) -> ApprovalRequestDetail:
+    request = get_approval_request(session=session, viewer=viewer, request_id=request_id)
+    # 详情提示只读。真正提交时仍由状态机重查权限、时限与 payload hash。
+    deadline_passed = (
+        request.status in EXPIRABLE_STATUSES
+        and as_utc(request.expires_at) <= datetime.now(UTC)
+    )
+    return ApprovalRequestDetail.model_validate(
+        request,
+        update={
+            "can_review": (
+                request.status is ApprovalStatus.pending
+                and not deadline_passed
+                and _is_approver(viewer)
+                and (
+                    request.requester_id != viewer.id
+                    or settings.APPROVAL_ALLOW_SELF_APPROVAL
+                )
+            ),
+            "can_execute": request.status is ApprovalStatus.approved and not deadline_passed,
+            "deadline_passed": deadline_passed,
+        },
+    )
 
 
 def list_approval_requests(

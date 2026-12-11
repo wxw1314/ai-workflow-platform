@@ -15,7 +15,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 from sqlmodel import SQLModel
 
 from app.models_approval import (
@@ -70,6 +70,23 @@ class ApprovalPayload(BaseModel):
     before: dict[str, Any] = Field(default_factory=dict)
     after: dict[str, Any] = Field(default_factory=dict)
     note: str | None = Field(default=None, max_length=MAX_REASON_LENGTH)
+    data_timestamp: AwareDatetime | None = None
+    impact: str | None = Field(default=None, max_length=MAX_REASON_LENGTH)
+    risk: str | None = Field(default=None, max_length=MAX_REASON_LENGTH)
+
+    @field_validator("data_timestamp")
+    @classmethod
+    def _normalize_data_timestamp(cls, value: datetime | None) -> datetime | None:
+        # 相同的数据时间统一用 UTC 落库并参与 payload hash。
+        return value.astimezone(UTC) if value is not None else None
+
+    def storage_payload(self) -> dict[str, Any]:
+        # 审批上下文与变更值一起参与 hash；兼容缺少上下文的旧请求形态。
+        payload = self.model_dump(mode="json")
+        for name in ("data_timestamp", "impact", "risk"):
+            if payload[name] is None:
+                del payload[name]
+        return payload
 
     @model_validator(mode="after")
     def _validate_payload(self) -> ApprovalPayload:
@@ -78,7 +95,7 @@ class ApprovalPayload(BaseModel):
         if self.before == self.after:
             raise ValueError("before 与 after 不能完全相同，无需审批")
         encoded = json.dumps(
-            {"before": self.before, "after": self.after, "note": self.note},
+            self.storage_payload(),
             sort_keys=True,
             ensure_ascii=False,
         ).encode("utf-8")
@@ -152,6 +169,12 @@ class ApprovalRequestPublic(SQLModel):
     created_at: datetime
     updated_at: datetime
     version: int
+
+
+class ApprovalRequestDetail(ApprovalRequestPublic):
+    can_review: bool
+    can_execute: bool
+    deadline_passed: bool
 
 
 class ApprovalRequestsPublic(SQLModel):

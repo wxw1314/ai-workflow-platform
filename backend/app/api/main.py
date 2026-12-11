@@ -1,8 +1,8 @@
 from fastapi import APIRouter
 
 from app.api.routes import (
-    analysis_agent,
     alerts,
+    analysis_agent,
     approvals,
     audit,
     competitor_analysis,
@@ -21,6 +21,7 @@ from app.api.routes import (
     login,
     monitoring_tasks,
     orders,
+    pricing,
     product_metrics,
     products,
     promotions,
@@ -42,6 +43,7 @@ api_router.include_router(knowledge_base_ask.router)
 api_router.include_router(knowledge_base_agent.router)
 api_router.include_router(conversations.router)
 api_router.include_router(products.router)
+api_router.include_router(pricing.router)
 api_router.include_router(orders.router)
 api_router.include_router(product_metrics.router)
 api_router.include_router(inventory.router)
