@@ -8,7 +8,7 @@ from app import crud
 from app.core.config import settings
 from app.core.security import verify_password
 from app.models import User, UserCreate
-from tests.utils.user import create_random_user
+from tests.utils.user import create_random_user, user_authentication_headers
 from tests.utils.utils import random_email, random_lower_string
 
 
@@ -246,13 +246,19 @@ def test_update_password_me(
     assert verified
 
     # Revert to the old password to keep consistency in test
+    # 改密后旧 Token 已失效，需用新密码重新登录
+    fresh_headers = user_authentication_headers(
+        client=client,
+        email=settings.FIRST_SUPERUSER,
+        password=new_password,
+    )
     old_data = {
         "current_password": new_password,
         "new_password": settings.FIRST_SUPERUSER_PASSWORD,
     }
     r = client.patch(
         f"{settings.API_V1_STR}/users/me/password",
-        headers=superuser_token_headers,
+        headers=fresh_headers,
         json=old_data,
     )
     db.refresh(user_db)
@@ -295,6 +301,44 @@ def test_update_user_me_email_exists(
     )
     assert r.status_code == 409
     assert r.json()["detail"] == "User with this email already exists"
+
+
+def test_old_token_revoked_after_password_change(
+    client: TestClient, db: Session
+) -> None:
+    email = random_email()
+    password = random_lower_string()
+    crud.create_user(
+        session=db,
+        user_create=UserCreate(email=email, password=password),
+    )
+    headers = user_authentication_headers(
+        client=client, email=email, password=password
+    )
+
+    r = client.post(f"{settings.API_V1_STR}/login/test-token", headers=headers)
+    assert r.status_code == 200
+
+    new_password = random_lower_string()
+    r = client.patch(
+        f"{settings.API_V1_STR}/users/me/password",
+        headers=headers,
+        json={"current_password": password, "new_password": new_password},
+    )
+    assert r.status_code == 200
+
+    # 旧 Token 必须立即失效
+    r = client.post(f"{settings.API_V1_STR}/login/test-token", headers=headers)
+    assert r.status_code == 403
+
+    # 新密码重新登录后可用
+    new_headers = user_authentication_headers(
+        client=client, email=email, password=new_password
+    )
+    r = client.post(
+        f"{settings.API_V1_STR}/login/test-token", headers=new_headers
+    )
+    assert r.status_code == 200
 
 
 def test_update_password_me_same_password_error(

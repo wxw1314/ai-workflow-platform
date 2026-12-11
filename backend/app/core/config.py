@@ -19,12 +19,51 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
     )
+        # Langfuse observability
+    LANGFUSE_TRACING_ENABLED: bool = False
+    LANGFUSE_PUBLIC_KEY: str | None = None
+    LANGFUSE_SECRET_KEY: str | None = None
+    LANGFUSE_BASE_URL: str = "https://jp.cloud.langfuse.com"
+    DASHSCOPE_API_KEY: str
+    DASHSCOPE_WORKSPACE_ID: str
+    MILVUS_URI: str
+    MILVUS_TOKEN: str | None = None
+    BAIYOU_API_KEY: str
+    BAIYOU_BASE_URL: str
+    BAIYOU_MODEL: str
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str
-    # 60 minutes * 24 hours * 8 days = 8 days
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
+    # 60 minutes * 24 hours = 1 day
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
     FRONTEND_HOST: str = "http://localhost:5173"
+    # 业务日归属时区（日指标 metric_date 按此换算，时间仍存 UTC）
+    SHOP_TIMEZONE: str = "Asia/Shanghai"
+
+    # 浏览器会话使用 httpOnly Cookie，避免 Token 暴露给 JS
+    AUTH_COOKIE_NAME: str = "access_token"
+    # HTTPS 部署时必须置为 true
+    AUTH_COOKIE_SECURE: bool = False
+    AUTH_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
     FASTAPI_ENV: Literal["development"] | None = None
+
+    # 进程内限流（单进程部署有效；多实例需共享存储）
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_LOGIN_PER_MINUTE: int = 20
+    RATE_LIMIT_SIGNUP_PER_MINUTE: int = 5
+    RATE_LIMIT_PASSWORD_RECOVERY_PER_MINUTE: int = 5
+    RATE_LIMIT_AGENT_PER_MINUTE: int = 30
+
+    # EC-041 审批：默认有效期与上限。
+    # 本部署由管理者兼任审批人，用户 2026-12-09 确认允许本人自批；
+    # 自批仍强制写审计（approval_actions.self_approved=true）。
+    APPROVAL_REQUEST_TTL_HOURS: int = 72
+    APPROVAL_MAX_TTL_HOURS: int = 24 * 30
+    APPROVAL_ALLOW_SELF_APPROVAL: bool = True
+
+    # EC-042 受控执行：默认只启用 Demo Adapter，真实平台适配器需单独配置与验收
+    EXECUTION_ADAPTER: str = "demo"
+    EXECUTION_TIMEOUT_SECONDS: float = 10.0
+    EXECUTION_RATE_LIMIT_PER_MINUTE: int = 10
 
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
@@ -52,6 +91,15 @@ class Settings(BaseSettings):
     def _set_default_emails_from(self) -> Self:
         if not self.EMAILS_FROM_NAME:
             self.EMAILS_FROM_NAME = self.PROJECT_NAME
+        return self
+
+    @model_validator(mode="after")
+    def _validate_langfuse_config(self) -> Self:
+        if self.LANGFUSE_TRACING_ENABLED:
+            if not self.LANGFUSE_PUBLIC_KEY or not self.LANGFUSE_SECRET_KEY:
+                raise ValueError(
+                    "Langfuse tracing requires PUBLIC_KEY and SECRET_KEY"
+                )
         return self
 
     EMAIL_RESET_TOKEN_EXPIRE_HOURS: int = 48

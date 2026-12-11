@@ -11,6 +11,7 @@ from app.api.deps import (
     get_current_active_superuser,
 )
 from app.core.config import settings
+from app.core.rate_limit import enforce_signup_rate_limit
 from app.core.security import get_password_hash, verify_password
 from app.models import (
     Item,
@@ -116,6 +117,8 @@ def update_password_me(
         )
     hashed_password = get_password_hash(body.new_password)
     current_user.hashed_password = hashed_password
+    # 递增版本号，使所有已签发 Token 立即失效
+    current_user.token_version += 1
     session.add(current_user)
     session.commit()
     return Message(message="Password updated successfully")
@@ -143,7 +146,11 @@ def delete_user_me(session: SessionDep, current_user: CurrentUser) -> Any:
     return Message(message="User deleted successfully")
 
 
-@router.post("/signup", response_model=UserPublic)
+@router.post(
+    "/signup",
+    response_model=UserPublic,
+    dependencies=[Depends(enforce_signup_rate_limit)],
+)
 def register_user(session: SessionDep, user_in: UserRegister) -> Any:
     """
     Create new user without the need to be logged in.

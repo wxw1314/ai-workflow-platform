@@ -1,0 +1,351 @@
+"""EC-035 经营分析 Agent 路由。
+
+复用现有 SSE、Checkpointer 和会话归属校验模式；会话使用独立的
+analysis_conversation 表，不绑定知识库。
+
+设计边界：
+- owner_id 只来自 CurrentUser 认证上下文，经 QueryContext 闭包注入工具。
+- 工具层使用同步 Session（按请求创建、串行执行）；图本身异步。
+- 写操作不在此图执行；调价/促销建议只生成文本。
+"""
+
+import asyncio
+import json
+import logging
+from collections.abc import AsyncIterator
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from sqlmodel import Session, select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app import models
+from app.api.deps import AsyncSessionDep, CurrentUserAsync
+from app.core.db import engine
+from app.core.rate_limit import enforce_agent_rate_limit
+from app.domains.analysis.analysis_agent_service import (
+    _try_parse_report,
+    analysis_agent_service,
+)
+from app.domains.analysis.report_evidence import attach_report_evidence
+from app.models import (
+    AnalysisAgentAskResponse,
+    AnalysisAgentRequest,
+    AnalysisConversation,
+    AnalysisConversationBase,
+    AnalysisConversationPublic,
+    AnalysisConversationsPublic,
+)
+from app.services.conversation_service import build_analysis_thread_id
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["analysis-agent"])
+
+
+def extract_analysis_messages(messages: list) -> list[dict]:
+    """把一条 Checkpointer 线程中的 LangChain 消息转换为历史消息列表。
+
+    用户消息划分轮次，ToolMessage 只用于本轮证据提取。返回用户问题和最终
+    助手回复，省略模型的中间工具调用消息。最终回复可解析且报告未超限时
+    附带 report，供页面还原与 SSE 一致的结构化报告。
+    """
+    result: list[dict] = []
+    tools: list[ToolMessage] = []
+    for message in messages:
+        if isinstance(message, HumanMessage):
+            # 用户消息开启新一轮。即使上一轮中途停止，也不能沿用它的工具结果。
+            tools.clear()
+            result.append({"type": "human", "content": message.text})
+        elif isinstance(message, ToolMessage):
+            # 工具结果参与证据提取，历史消息列表只展示用户问题和最终助手回复。
+            tools.append(message)
+        elif isinstance(message, AIMessage):
+            if message.tool_calls:
+                continue
+            content = message.text or ""
+            report = _try_parse_report(content) if content else None
+            if report is not None:
+                # 复用 SSE 的证据提取逻辑，从本轮已保存的工具消息恢复报告。
+                report = attach_report_evidence(report, tools)
+                if not report.is_within_size_limit():
+                    report = None
+            tools.clear()
+            result.append(
+                {
+                    "type": "ai",
+                    "content": content,
+                    "report": report.model_dump(mode="json") if report else None,
+                    "structured": report is not None,
+                }
+            )
+    return result
+
+
+async def _get_analysis_conversation(
+    *,
+    session: AsyncSession,
+    conversation_id: UUID,
+    current_user,
+):
+    """查询当前认证用户拥有的分析会话，供执行、历史读取和删除共用。
+
+    会话不存在或归属其他账号时统一返回 404，避免暴露其他账号的会话状态。
+    """
+    # 前端仅提供会话 ID。用认证上下文里的用户 ID 约束查询，避免跨账号读写。
+    conversation = (
+        await session.exec(
+            select(AnalysisConversation).where(
+                AnalysisConversation.id == conversation_id,
+                AnalysisConversation.owner_id == current_user.id,
+            )
+        )
+    ).first()
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return conversation
+
+
+async def _get_agent_context(
+    *,
+    session: AsyncSessionDep,
+    body: AnalysisAgentRequest,
+    current_user,
+    request: Request,
+):
+    """准备单次分析所需的会话、Checkpointer 和 LangGraph 线程 ID。
+
+    先按认证用户限流并校验会话归属，再从应用状态获取 Checkpointer。
+    Checkpointer 不可用时返回 503。
+    """
+    enforce_agent_rate_limit(str(current_user.id))
+
+    conversation = await _get_analysis_conversation(
+        session=session,
+        conversation_id=body.session_id,
+        current_user=current_user,
+    )
+
+    checkpointer = getattr(request.app.state, "checkpointer", None)
+    if checkpointer is None:
+        raise HTTPException(status_code=503, detail="Checkpointer is not available")
+
+    thread_id = build_analysis_thread_id(
+        owner_id=current_user.id,
+        conversation_id=conversation.id,
+    )
+    return conversation, checkpointer, thread_id
+
+
+@router.post(
+    "/agent/analysis",
+    response_model=AnalysisAgentAskResponse,
+)
+async def run_analysis_agent(
+    *,
+    request: Request,
+    session: AsyncSessionDep,
+    body: AnalysisAgentRequest,
+    current_user: CurrentUserAsync,
+):
+    conversation, checkpointer, thread_id = await _get_agent_context(
+        session=session,
+        body=body,
+        current_user=current_user,
+        request=request,
+    )
+
+    # 工具层为同步 Session：按请求创建，分析结束后关闭；图内串行使用。
+    with Session(engine) as sync_session:
+        result = await analysis_agent_service.ask(
+            session=sync_session,
+            owner_id=current_user.id,
+            query=body.query,
+            thread_id=thread_id,
+            checkpointer=checkpointer,
+        )
+
+    conversation.updated_at = models.get_datetime_utc()
+    session.add(conversation)
+    await session.commit()
+
+    return AnalysisAgentAskResponse(
+        answer=result["answer"],
+        tool_calls=result["tool_calls"],
+    )
+
+
+@router.post("/agent/analysis/stream")
+async def stream_analysis_agent(
+    *,
+    request: Request,
+    session: AsyncSessionDep,
+    body: AnalysisAgentRequest,
+    current_user: CurrentUserAsync,
+):
+    conversation, checkpointer, thread_id = await _get_agent_context(
+        session=session,
+        body=body,
+        current_user=current_user,
+        request=request,
+    )
+
+    async def event_generator() -> AsyncIterator[str]:
+        """把 Agent 服务事件编码为 SSE 帧，并管理请求内的事务和连接。"""
+
+        # 工具运行使用流内单独创建的同步 Session。请求级异步 Session 更新会话时间，
+        # 两者各自清理，工具 Session 在流结束时关闭。
+        sync_session = Session(engine)
+        try:
+            async for event in analysis_agent_service.stream(
+                session=sync_session,
+                owner_id=current_user.id,
+                query=body.query,
+                thread_id=thread_id,
+                checkpointer=checkpointer,
+            ):
+                # 对客户端发出 done 前先提交会话更新时间，确保已确认完成的会话能按时间排序。
+                if event["event"] == "done":
+                    conversation.updated_at = models.get_datetime_utc()
+                    session.add(conversation)
+                    await session.commit()
+                yield (
+                    f"event: {event['event']}\n"
+                    f"data: {json.dumps(event['data'], ensure_ascii=False)}\n\n"
+                )
+        except asyncio.CancelledError:
+            # 此处回滚的是当前数据库事务。LangGraph 已写入的检查点可能仍会保留。
+            logger.info("Analysis agent stream cancelled: thread_id=%s", thread_id)
+            await session.rollback()
+            raise
+        except Exception:
+            logger.exception("Analysis agent streaming failed")
+            await session.rollback()
+            yield (
+                "event: error\n"
+                "data: "
+                + json.dumps({"message": "Agent execution failed"}, ensure_ascii=False)
+                + "\n\n"
+            )
+        finally:
+            sync_session.close()
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+@router.get(
+    "/agent/analysis/conversations",
+    response_model=AnalysisConversationsPublic,
+)
+async def list_analysis_conversations(
+    *,
+    session: AsyncSessionDep,
+    current_user: CurrentUserAsync,
+):
+    """列出当前用户的分析会话，按更新时间倒序，最多 100 条。"""
+    rows = (
+        await session.exec(
+            select(AnalysisConversation)
+            .where(AnalysisConversation.owner_id == current_user.id)
+            .order_by(AnalysisConversation.updated_at.desc())
+            .limit(100)
+        )
+    ).all()
+    data = [
+        AnalysisConversationPublic.model_validate(row, from_attributes=True)
+        for row in rows
+    ]
+    return AnalysisConversationsPublic(data=data, count=len(data))
+
+
+@router.post(
+    "/agent/analysis/conversations",
+    response_model=AnalysisConversationPublic,
+)
+async def create_analysis_conversation(
+    *,
+    session: AsyncSessionDep,
+    current_user: CurrentUserAsync,
+    body: AnalysisConversationBase,
+):
+    """创建一个分析会话；归属只来自认证上下文。"""
+    conversation = AnalysisConversation(
+        title=body.title,
+        owner_id=current_user.id,
+    )
+    session.add(conversation)
+    await session.commit()
+    await session.refresh(conversation)
+    return AnalysisConversationPublic.model_validate(conversation, from_attributes=True)
+
+
+@router.delete(
+    "/agent/analysis/conversations/{conversation_id}",
+    status_code=204,
+)
+async def delete_analysis_conversation(
+    *,
+    session: AsyncSessionDep,
+    current_user: CurrentUserAsync,
+    conversation_id: UUID,
+):
+    """删除分析会话；归属校验，不属于当前用户时 404。"""
+    conversation = await _get_analysis_conversation(
+        session=session,
+        conversation_id=conversation_id,
+        current_user=current_user,
+    )
+    await session.delete(conversation)
+    await session.commit()
+
+
+@router.get("/agent/analysis/conversations/{conversation_id}/messages")
+async def read_analysis_conversation_messages(
+    *,
+    request: Request,
+    session: AsyncSessionDep,
+    current_user: CurrentUserAsync,
+    conversation_id: UUID,
+):
+    """读取分析会话的完整历史消息（来自 Checkpointer）。
+
+    会话归属校验后，按与 Agent 相同的 thread_id 读取最新 checkpoint；
+    没有历史时返回空列表。最终 AI 回复若为结构化报告会附带 report 字段，
+    供前端重连或切换会话时还原报告卡片。
+    """
+    conversation = await _get_analysis_conversation(
+        session=session,
+        conversation_id=conversation_id,
+        current_user=current_user,
+    )
+
+    checkpointer = getattr(request.app.state, "checkpointer", None)
+    if checkpointer is None:
+        raise HTTPException(status_code=503, detail="Checkpointer is not available")
+
+    thread_id = build_analysis_thread_id(
+        owner_id=current_user.id,
+        conversation_id=conversation.id,
+    )
+    config = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+
+    checkpoint_tuple = await checkpointer.aget_tuple(config)
+    if checkpoint_tuple is None:
+        return {"data": [], "count": 0}
+
+    # 通过与实时分析相同的线程 ID 恢复已保存消息，再为每轮回复重建报告证据。
+    raw_messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get(
+        "messages", []
+    )
+    data = extract_analysis_messages(raw_messages)
+    return {"data": data, "count": len(data)}
