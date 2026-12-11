@@ -16,11 +16,13 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
+import { Route as LayoutAlertsRouteImport } from './routes/_layout/alerts'
 import { Route as LayoutAnalysisRouteImport } from './routes/_layout/analysis'
 import { Route as LayoutApprovalsRouteImport } from './routes/_layout/approvals'
 import { Route as LayoutCompetitorsRouteImport } from './routes/_layout/competitors'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
 import { Route as LayoutKnowledgeBasesRouteImport } from './routes/_layout/knowledge-bases'
+import { Route as LayoutMonitoringTasksRouteImport } from './routes/_layout/monitoring-tasks'
 import { Route as LayoutPricingRouteImport } from './routes/_layout/pricing'
 import { Route as LayoutProductsRouteImport } from './routes/_layout/products'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
@@ -64,6 +66,11 @@ const LayoutAdminRoute = LayoutAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutAlertsRoute = LayoutAlertsRouteImport.update({
+  id: '/alerts',
+  path: '/alerts',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutAnalysisRoute = LayoutAnalysisRouteImport.update({
   id: '/analysis',
   path: '/analysis',
@@ -87,6 +94,11 @@ const LayoutItemsRoute = LayoutItemsRouteImport.update({
 const LayoutKnowledgeBasesRoute = LayoutKnowledgeBasesRouteImport.update({
   id: '/knowledge-bases',
   path: '/knowledge-bases',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutMonitoringTasksRoute = LayoutMonitoringTasksRouteImport.update({
+  id: '/monitoring-tasks',
+  path: '/monitoring-tasks',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutPricingRoute = LayoutPricingRouteImport.update({
@@ -140,11 +152,13 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/alerts': typeof LayoutAlertsRoute
   '/analysis': typeof LayoutAnalysisRoute
   '/approvals': typeof LayoutApprovalsRoute
   '/competitors': typeof LayoutCompetitorsRoute
   '/items': typeof LayoutItemsRoute
   '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/monitoring-tasks': typeof LayoutMonitoringTasksRoute
   '/pricing': typeof LayoutPricingRoute
   '/products': typeof LayoutProductsRoute
   '/settings': typeof LayoutSettingsRoute
@@ -160,11 +174,13 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/alerts': typeof LayoutAlertsRoute
   '/analysis': typeof LayoutAnalysisRoute
   '/approvals': typeof LayoutApprovalsRoute
   '/competitors': typeof LayoutCompetitorsRoute
   '/items': typeof LayoutItemsRoute
   '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/monitoring-tasks': typeof LayoutMonitoringTasksRoute
   '/pricing': typeof LayoutPricingRoute
   '/products': typeof LayoutProductsRoute
   '/settings': typeof LayoutSettingsRoute
@@ -182,11 +198,13 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/_layout/admin': typeof LayoutAdminRoute
+  '/_layout/alerts': typeof LayoutAlertsRoute
   '/_layout/analysis': typeof LayoutAnalysisRoute
   '/_layout/approvals': typeof LayoutApprovalsRoute
   '/_layout/competitors': typeof LayoutCompetitorsRoute
   '/_layout/items': typeof LayoutItemsRoute
   '/_layout/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/_layout/monitoring-tasks': typeof LayoutMonitoringTasksRoute
   '/_layout/pricing': typeof LayoutPricingRoute
   '/_layout/products': typeof LayoutProductsRoute
   '/_layout/settings': typeof LayoutSettingsRoute
@@ -206,11 +224,13 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/alerts'
     | '/analysis'
     | '/approvals'
     | '/competitors'
     | '/items'
     | '/knowledge-bases'
+    | '/monitoring-tasks'
     | '/pricing'
     | '/products'
     | '/settings'
@@ -226,11 +246,13 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/alerts'
     | '/analysis'
     | '/approvals'
     | '/competitors'
     | '/items'
     | '/knowledge-bases'
+    | '/monitoring-tasks'
     | '/pricing'
     | '/products'
     | '/settings'
@@ -247,11 +269,13 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/_layout/admin'
+    | '/_layout/alerts'
     | '/_layout/analysis'
     | '/_layout/approvals'
     | '/_layout/competitors'
     | '/_layout/items'
     | '/_layout/knowledge-bases'
+    | '/_layout/monitoring-tasks'
     | '/_layout/pricing'
     | '/_layout/products'
     | '/_layout/settings'
@@ -322,6 +346,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAdminRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/alerts': {
+      id: '/_layout/alerts'
+      path: '/alerts'
+      fullPath: '/alerts'
+      preLoaderRoute: typeof LayoutAlertsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/analysis': {
       id: '/_layout/analysis'
       path: '/analysis'
@@ -355,6 +386,13 @@ declare module '@tanstack/react-router' {
       path: '/knowledge-bases'
       fullPath: '/knowledge-bases'
       preLoaderRoute: typeof LayoutKnowledgeBasesRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/monitoring-tasks': {
+      id: '/_layout/monitoring-tasks'
+      path: '/monitoring-tasks'
+      fullPath: '/monitoring-tasks'
+      preLoaderRoute: typeof LayoutMonitoringTasksRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/pricing': {
@@ -448,11 +486,13 @@ const LayoutKnowledgeBasesRouteWithChildren =
 
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
+  LayoutAlertsRoute: typeof LayoutAlertsRoute
   LayoutAnalysisRoute: typeof LayoutAnalysisRoute
   LayoutApprovalsRoute: typeof LayoutApprovalsRoute
   LayoutCompetitorsRoute: typeof LayoutCompetitorsRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
   LayoutKnowledgeBasesRoute: typeof LayoutKnowledgeBasesRouteWithChildren
+  LayoutMonitoringTasksRoute: typeof LayoutMonitoringTasksRoute
   LayoutPricingRoute: typeof LayoutPricingRoute
   LayoutProductsRoute: typeof LayoutProductsRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
@@ -463,11 +503,13 @@ interface LayoutRouteChildren {
 
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
+  LayoutAlertsRoute: LayoutAlertsRoute,
   LayoutAnalysisRoute: LayoutAnalysisRoute,
   LayoutApprovalsRoute: LayoutApprovalsRoute,
   LayoutCompetitorsRoute: LayoutCompetitorsRoute,
   LayoutItemsRoute: LayoutItemsRoute,
   LayoutKnowledgeBasesRoute: LayoutKnowledgeBasesRouteWithChildren,
+  LayoutMonitoringTasksRoute: LayoutMonitoringTasksRoute,
   LayoutPricingRoute: LayoutPricingRoute,
   LayoutProductsRoute: LayoutProductsRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,

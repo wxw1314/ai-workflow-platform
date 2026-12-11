@@ -1,5 +1,7 @@
 import {
+  Activity,
   BarChart3,
+  Bell,
   BookOpen,
   Briefcase,
   ClipboardCheck,
@@ -23,10 +25,12 @@ import { type Item, Main } from "./Main"
 import { User } from "./User"
 
 const baseItems: Item[] = [
+  { icon: Activity, title: "监控任务", path: "/monitoring-tasks" },
+  { icon: Bell, title: "告警中心", path: "/alerts" },
   { icon: Home, title: "Dashboard", path: "/" },
   { icon: Package, title: "商品与销售", path: "/products" },
   { icon: Briefcase, title: "Items", path: "/items" },
-  { icon: BookOpen, title: "Knowledge Bases", path: "/knowledge-bases" },
+  { icon: BookOpen, title: "经营知识库", path: "/knowledge-bases" },
   { icon: BarChart3, title: "经营分析", path: "/analysis" },
   { icon: Target, title: "竞品监控", path: "/competitors" },
   { icon: Tags, title: "定价方案", path: "/pricing" },

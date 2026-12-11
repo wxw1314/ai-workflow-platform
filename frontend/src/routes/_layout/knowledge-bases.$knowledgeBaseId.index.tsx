@@ -37,7 +37,11 @@ function formatFileSize(size?: number | null) {
 
 function KnowledgeBaseDetailPage() {
   const { knowledgeBaseId } = Route.useParams()
+  // 切换知识库时重建文档状态，旧请求的结果只作用于已卸载的组件。
+  return <KnowledgeBaseDetail key={knowledgeBaseId} knowledgeBaseId={knowledgeBaseId} />
+}
 
+function KnowledgeBaseDetail({ knowledgeBaseId }: { knowledgeBaseId: string }) {
   const [knowledgeBase, setKnowledgeBase] =
     useState<KnowledgeBasePublic | null>(null)
   const [documents, setDocuments] = useState<DocumentPublic[]>([])

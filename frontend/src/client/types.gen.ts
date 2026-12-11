@@ -4111,6 +4111,10 @@ export type knowledgeBasesReadKnowledgeBasesData = {
          * Limit
          */
         limit?: number;
+        /**
+         * Category
+         */
+        category?: KnowledgeBaseCategory | null;
     };
     url: '/api/v1/knowledge-bases/';
 };

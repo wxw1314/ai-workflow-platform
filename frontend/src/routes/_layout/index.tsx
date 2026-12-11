@@ -158,13 +158,18 @@ function Dashboard() {
           productTitle={topProduct?.title ?? null}
           loading={rankQuery.isLoading || trendQuery.isLoading}
         />
-        <AlertSummaryCard
-          alerts={alertsQuery.data?.data ?? []}
-          loading={alertsQuery.isLoading}
-          error={
-            alertsQuery.error ? extractErrorMessage(alertsQuery.error) : null
-          }
-        />
+        <div className="space-y-2">
+          <a href="/alerts" className="text-sm text-primary hover:underline">
+            查看全部告警
+          </a>
+          <AlertSummaryCard
+            alerts={alertsQuery.data?.data ?? []}
+            loading={alertsQuery.isLoading}
+            error={
+              alertsQuery.error ? extractErrorMessage(alertsQuery.error) : null
+            }
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

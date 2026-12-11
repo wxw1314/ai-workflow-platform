@@ -1,27 +1,44 @@
-
-import { useEffect, useState } from "react"
-import {  createFileRoute,
+import {
+  createFileRoute,
   Link,
   Outlet,
-  useRouterState
- } from "@tanstack/react-router"
+  useRouterState,
+} from "@tanstack/react-router"
 import { Database, Pencil, Plus, Trash2 } from "lucide-react"
-
-import {
-  KnowledgeBasesService,
-} from "@/client"
-import type { KnowledgeBasePublic } from "@/client"
+import { useCallback, useEffect, useRef, useState } from "react"
+import type { KnowledgeBaseCategory, KnowledgeBasePublic } from "@/client"
+import { KnowledgeBasesService } from "@/client"
+import useAuth from "@/hooks/useAuth"
 
 export const Route = createFileRoute("/_layout/knowledge-bases")({
   component: KnowledgeBasesPage,
 })
 
+const categories: Record<KnowledgeBaseCategory, string> = {
+  product_info: "商品资料",
+  pricing_strategy: "定价策略",
+  business_rules: "经营规则",
+  historical_reports: "历史报告",
+  other: "其他",
+}
+
 function KnowledgeBasesPage() {
+  const { user } = useAuth()
+  return user ? (
+    <KnowledgeBasesContent key={user.id} />
+  ) : (
+    <p role="status">正在加载账户…</p>
+  )
+}
+
+function KnowledgeBasesContent() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
 
-  const isDetailPage = /^\/knowledge-bases\/[^/]+(?:\/agent)?\/?$/.test(pathname)  
+  const isDetailPage = /^\/knowledge-bases\/[^/]+(?:\/agent)?\/?$/.test(
+    pathname,
+  )
   const [items, setItems] = useState<KnowledgeBasePublic[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -31,29 +48,48 @@ function KnowledgeBasesPage() {
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
 
-  async function loadKnowledgeBases() {
+  const [category, setCategory] = useState<KnowledgeBaseCategory | "">("")
+  const [editCategory, setEditCategory] =
+    useState<KnowledgeBaseCategory>("other")
+  const [page, setPage] = useState(0)
+  const [count, setCount] = useState(0)
+  const pending = useRef<AbortController | null>(null)
+
+  const loadKnowledgeBases = useCallback(async () => {
+    pending.current?.abort()
+    const controller = new AbortController()
+    pending.current = controller
     setLoading(true)
     setError("")
 
     try {
       const result = await KnowledgeBasesService.basesReadKnowledgeBases({
-        query: { skip: 0, limit: 100 },
+        query: { skip: page * 20, limit: 20, category: category || undefined },
+        signal: controller.signal,
       })
+      // 切换分类、账号或离开页面后，丢弃旧请求结果。
+      if (controller.signal.aborted) return
       setItems(result.data.data)
+      setCount(result.data.count)
+      if (page > 0 && result.data.data.length === 0) setPage(page - 1)
     } catch (err) {
+      if (controller.signal.aborted) return
+      setItems([])
       console.error(err)
       setError("加载知识库失败，请检查网络或登录状态。")
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
-  }
+  }, [category, page])
 
   useEffect(() => {
     void loadKnowledgeBases()
-  }, [])
+    return () => pending.current?.abort()
+  }, [loadKnowledgeBases])
 
   function openCreateForm() {
     setEditing(null)
+    setEditCategory(category || "other")
     setName("")
     setDescription("")
     setShowForm(true)
@@ -61,6 +97,7 @@ function KnowledgeBasesPage() {
 
   function openEditForm(item: KnowledgeBasePublic) {
     setEditing(item)
+    setEditCategory(item.category ?? "other")
     setName(item.name)
     setDescription(item.description ?? "")
     setShowForm(true)
@@ -82,6 +119,7 @@ function KnowledgeBasesPage() {
         await KnowledgeBasesService.basesUpdateKnowledgeBase({
           path: { id: editing.id },
           body: {
+            category: editCategory,
             name: name.trim(),
             description: description.trim() || null,
           },
@@ -89,6 +127,7 @@ function KnowledgeBasesPage() {
       } else {
         await KnowledgeBasesService.basesCreateKnowledgeBase({
           body: {
+            category: editCategory,
             name: name.trim(),
             description: description.trim() || null,
           },
@@ -163,6 +202,22 @@ function KnowledgeBasesPage() {
             {editing ? "编辑知识库" : "新建知识库"}
           </h2>
 
+          <label className="block">
+            经营分类
+            <select
+              className="ml-2 rounded border bg-background p-2"
+              value={editCategory}
+              onChange={(event) =>
+                setEditCategory(event.target.value as KnowledgeBaseCategory)
+              }
+            >
+              {Object.entries(categories).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="space-y-2">
             <label htmlFor="kb-name" className="text-sm font-medium">
               名称
@@ -210,6 +265,29 @@ function KnowledgeBasesPage() {
         </form>
       )}
 
+      <label className="block">
+        筛选经营分类
+        <select
+          className="ml-2 rounded border bg-background p-2"
+          value={category}
+          disabled={saving}
+          onChange={(event) => {
+            setCategory(event.target.value as KnowledgeBaseCategory | "")
+            setPage(0)
+            setShowForm(false)
+          }}
+        >
+          <option value="">全部分类</option>
+          {Object.entries(categories).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="text-sm text-muted-foreground">
+        知识库内容作为经营分析参考，请核对来源和适用时间。
+      </p>
       {loading ? (
         <div className="py-12 text-center text-sm text-muted-foreground">
           正在加载知识库...
@@ -229,11 +307,17 @@ function KnowledgeBasesPage() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="truncate font-semibold">{item.name}</h2>
+                  <p className="text-sm">
+                    {categories[item.category ?? "other"]}
+                  </p>
                   <p className="mt-2 line-clamp-3 min-h-12 text-sm text-muted-foreground">
                     {item.description || "暂无描述"}
                   </p>
                 </div>
-                <Database className="shrink-0 text-muted-foreground" size={22} />
+                <Database
+                  className="shrink-0 text-muted-foreground"
+                  size={22}
+                />
               </div>
 
               <div className="mt-5 flex items-center justify-between border-t pt-4">
@@ -272,6 +356,25 @@ function KnowledgeBasesPage() {
           ))}
         </div>
       )}
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          disabled={loading || page === 0}
+          onClick={() => setPage(page - 1)}
+        >
+          上一页
+        </button>
+        <span>
+          第 {page + 1} 页 · 共 {count} 项
+        </span>
+        <button
+          type="button"
+          disabled={loading || (page + 1) * 20 >= count}
+          onClick={() => setPage(page + 1)}
+        >
+          下一页
+        </button>
+      </div>
     </div>
   )
 }
