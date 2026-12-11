@@ -93,5 +93,10 @@ show_contexts = true
 [tool.ty.terminal]
 error-on-warning = true
 
+[tool.pytest.ini_options]
+markers = [
+    "eval_llm: requires a real LLM endpoint; skipped in default CI (deselect with -m 'not eval_llm')",
+]
+
 [tool.fastapi]
 entrypoint = "app.main:app"
