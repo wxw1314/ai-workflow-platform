@@ -9,11 +9,15 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
-import { CompetitorSnapshotsService } from "@/client"
+import {
+  type CompetitorSnapshotPublic,
+  CompetitorSnapshotsService,
+} from "@/client"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 
 const FRESHNESS_DAYS = 7
+const PAGE_SIZE = 100
 
 interface PriceHistoryChartProps {
   competitorProductId: string
@@ -27,34 +31,43 @@ export function PriceHistoryChart({
     const s = new Date(now)
     s.setDate(s.getDate() - 90)
     return {
-      start: s.toISOString().slice(0, 10),
-      end: now.toISOString().slice(0, 10),
+      start: s.toISOString(),
+      end: now.toISOString(),
     }
   }, [])
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["competitor-snapshots", competitorProductId, start, end],
-    queryFn: async () =>
-      (
-        await CompetitorSnapshotsService.snapshotsListCompetitorSnapshots({
-          path: { competitor_product_id: competitorProductId },
-          query: { start, end, limit: 500 },
-        })
-      ).data,
+    retry: false,
+    retryOnMount: false,
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => {
+      const snapshots: CompetitorSnapshotPublic[] = []
+      let total = 0
+      do {
+        const { data: page } =
+          await CompetitorSnapshotsService.snapshotsListCompetitorSnapshots({
+            path: { competitor_product_id: competitorProductId },
+            query: { start, end, skip: snapshots.length, limit: PAGE_SIZE },
+            signal,
+          })
+        if (!page) throw new Error("Missing snapshot history response")
+        snapshots.push(...page.data)
+        total = page.count
+        if (page.data.length === 0) break
+      } while (snapshots.length < total)
+      return { data: snapshots, count: total }
+    },
   })
 
   if (isLoading) {
     return (
-      <Skeleton
-        data-testid="price-history-skeleton"
-        className="h-48 w-full"
-      />
+      <Skeleton data-testid="price-history-skeleton" className="h-48 w-full" />
     )
   }
   if (isError) {
-    return (
-      <p className="text-sm text-destructive py-2">加载价格历史失败</p>
-    )
+    return <p className="text-sm text-destructive py-2">加载价格历史失败</p>
   }
 
   const snapshots = data?.data ?? []
@@ -64,10 +77,7 @@ export function PriceHistoryChart({
     )
   }
 
-  const byCurrency = new Map<
-    string,
-    { date: string; price: number | null }[]
-  >()
+  const byCurrency = new Map<string, { date: string; price: number | null }[]>()
   for (const s of snapshots) {
     if (!byCurrency.has(s.currency)) byCurrency.set(s.currency, [])
     byCurrency.get(s.currency)!.push({
@@ -85,8 +95,7 @@ export function PriceHistoryChart({
           .filter((s) => s.currency === currency)
           .map((s) => s.collected_at)
           .sort()
-        const lastCollected =
-          collectedList[collectedList.length - 1]
+        const lastCollected = collectedList[collectedList.length - 1]
         const isStale =
           lastCollected !== undefined &&
           Date.now() - new Date(lastCollected).getTime() > staleMs

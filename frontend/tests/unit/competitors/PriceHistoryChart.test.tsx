@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { CompetitorSnapshotsService } from "@/client"
@@ -7,11 +7,9 @@ import { PriceHistoryChart } from "@/components/Competitors/PriceHistoryChart"
 
 function renderInQuery(ui: ReactNode) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retryDelay: 0 } },
   })
-  return render(
-    <QueryClientProvider client={client}>{ui}</QueryClientProvider>,
-  )
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
 }
 
 function snapshot(overrides: Record<string, unknown> = {}) {
@@ -34,18 +32,86 @@ describe("PriceHistoryChart", () => {
     vi.spyOn(
       CompetitorSnapshotsService,
       "snapshotsListCompetitorSnapshots",
-    ).mockReturnValue(new Promise(() => {}))
+    ).mockReturnValue(new Promise<never>(() => {}))
     renderInQuery(<PriceHistoryChart competitorProductId="p-1" />)
     expect(screen.getByTestId("price-history-skeleton")).toBeInTheDocument()
   })
 
   it("shows error message on failure", async () => {
-    vi.spyOn(
-      CompetitorSnapshotsService,
-      "snapshotsListCompetitorSnapshots",
-    ).mockRejectedValue(new Error("network error"))
+    const request = vi
+      .spyOn(CompetitorSnapshotsService, "snapshotsListCompetitorSnapshots")
+      .mockRejectedValue(new Error("network error"))
     renderInQuery(<PriceHistoryChart competitorProductId="p-1" />)
     await screen.findByText("加载价格历史失败")
+    await act(async () => {
+      window.dispatchEvent(new Event("visibilitychange"))
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it("sends timezone-aware bounds covering the last 90 days and a valid page size", async () => {
+    const before = Date.now()
+    const request = vi
+      .spyOn(CompetitorSnapshotsService, "snapshotsListCompetitorSnapshots")
+      .mockResolvedValue({ data: { data: [], count: 0 } } as never)
+    renderInQuery(<PriceHistoryChart competitorProductId="p-1" />)
+    await screen.findByText("暂无价格历史数据")
+    const options = request.mock.calls[0][0]
+    expect(options.path.competitor_product_id).toBe("p-1")
+    expect(options.query).toMatchObject({ skip: 0, limit: 100 })
+    expect(options.query.start).toMatch(/T.*Z$/)
+    expect(options.query.end).toMatch(/T.*Z$/)
+    expect(Date.parse(options.query.end)).toBeGreaterThanOrEqual(before)
+    expect(Date.parse(options.query.end)).toBeLessThanOrEqual(Date.now())
+    const start = new Date(options.query.end)
+    start.setDate(start.getDate() - 90)
+    expect(options.query.start).toBe(start.toISOString())
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it("loads subsequent pages without losing their currency data", async () => {
+    const request = vi
+      .spyOn(CompetitorSnapshotsService, "snapshotsListCompetitorSnapshots")
+      .mockResolvedValueOnce({
+        data: {
+          data: Array.from({ length: 100 }, () => snapshot()),
+          count: 101,
+        },
+      } as never)
+      .mockResolvedValueOnce({
+        data: { data: [snapshot({ currency: "USD" })], count: 101 },
+      } as never)
+    renderInQuery(<PriceHistoryChart competitorProductId="p-1" />)
+    await screen.findByText(/价格历史 · USD/)
+    expect(screen.getByText(/价格历史 · CNY/)).toBeInTheDocument()
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls[1][0].query).toEqual({
+      ...request.mock.calls[0][0].query,
+      skip: 100,
+    })
+  })
+
+  it("stops paging if an empty page arrives while the count is larger", async () => {
+    const request = vi
+      .spyOn(CompetitorSnapshotsService, "snapshotsListCompetitorSnapshots")
+      .mockResolvedValue({ data: { data: [], count: 100 } } as never)
+    renderInQuery(<PriceHistoryChart competitorProductId="p-1" />)
+    await screen.findByText("暂无价格历史数据")
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows an error instead of a partial chart when a later page fails", async () => {
+    const request = vi
+      .spyOn(CompetitorSnapshotsService, "snapshotsListCompetitorSnapshots")
+      .mockResolvedValueOnce({
+        data: { data: [snapshot()], count: 2 },
+      } as never)
+      .mockRejectedValue(new Error("server error"))
+    renderInQuery(<PriceHistoryChart competitorProductId="p-1" />)
+    await screen.findByText("加载价格历史失败")
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText(/价格历史 · CNY/)).not.toBeInTheDocument()
   })
 
   it("shows empty state when no snapshots returned", async () => {
