@@ -1,10 +1,12 @@
 
-from typing import Any
 import json
+from typing import Any
+
 from pymilvus import DataType, MilvusClient
-from app.services.retry_service import retry_sync
+
 from app.core.config import settings
 from app.models import DocumentChunk
+from app.services.retry_service import retry_sync
 
 
 class MilvusVectorStore:
@@ -12,10 +14,18 @@ class MilvusVectorStore:
     DIMENSION = 1024
 
     def __init__(self) -> None:
-        self.client = MilvusClient(
-            uri=settings.MILVUS_URI,
-            token=settings.MILVUS_TOKEN or None,
-        )
+        # 惰性连接：Milvus 只是知识库功能的依赖，导入期建连会让 Milvus
+        # 不可达时整个 API（监控任务、告警等无关功能）都无法启动。
+        self._client: MilvusClient | None = None
+
+    @property
+    def client(self) -> MilvusClient:
+        if self._client is None:
+            self._client = MilvusClient(
+                uri=settings.MILVUS_URI,
+                token=settings.MILVUS_TOKEN or None,
+            )
+        return self._client
 
     def ensure_collection(self) -> None:
         if not self.client.has_collection(
@@ -66,7 +76,7 @@ class MilvusVectorStore:
             collection_name=self.COLLECTION_NAME
         )
 
-    
+
     def insert_chunks(
         self,
         chunks: list[DocumentChunk],
@@ -120,7 +130,7 @@ class MilvusVectorStore:
 
         return result.get("delete_count", 0)
 
-    
+
     def search(
         self,
         query_embedding: list[float],

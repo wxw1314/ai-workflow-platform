@@ -4,14 +4,14 @@
 - 每租户最多 MAX_ACTIVE_TASKS 个 active 任务；超限返回 TaskLimitError。
 - frequency_minutes 范围由 schema 层校验，service 仅保证 DB 约束已一致。
 - 暂停/恢复语义明确：pause → status=paused, next_run_at=None；
-  resume → status=active, next_run_at 由 scheduler 在下次 tick 重新计算。
+  resume → status=active, next_run_at 按恢复时刻和频率持久化。
 - 配置变更时 config_version +1（乐观锁）；并发写冲突时 IntegrityError 向上抛出。
 - 所有读写带 owner_id 过滤；跨租户不可见（404 语义由路由层决定）。
 - 任务运行记录只追加，不可修改；并发去重：已有 running 记录时 start_run 返回 skipped。
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlmodel import Session, func, select
 
@@ -19,11 +19,11 @@ from app.domains.monitoring.schemas import (
     MAX_ACTIVE_TASKS,
     MAX_RESULT_SUMMARY,
     MonitoringTaskCreate,
-    MonitoringTaskUpdate,
     MonitoringTaskPublic,
     MonitoringTaskRunPublic,
     MonitoringTaskRunsPublic,
     MonitoringTasksPublic,
+    MonitoringTaskUpdate,
 )
 from app.models_ecommerce import (
     MonitoringTask,
@@ -50,8 +50,21 @@ class TaskLimitError(ValueError):
 # ---------------------------------------------------------------------------
 
 
-def _get_task(session: Session, owner_id: uuid.UUID, task_id: uuid.UUID) -> MonitoringTask:
-    task = session.get(MonitoringTask, task_id)
+def _get_task(
+    session: Session,
+    owner_id: uuid.UUID,
+    task_id: uuid.UUID,
+    *,
+    for_update: bool = False,
+) -> MonitoringTask:
+    query = select(MonitoringTask).where(
+        MonitoringTask.id == task_id,
+        MonitoringTask.owner_id == owner_id,
+    )
+    if for_update:
+        # 调度领取与 API 配置修改锁定同一行，避免“检查后状态又改变”的竞态。
+        query = query.with_for_update().execution_options(populate_existing=True)
+    task = session.exec(query).first()
     if task is None or task.owner_id != owner_id:
         raise MonitoringTaskNotFoundError("monitoring task not found")
     return task
@@ -90,6 +103,7 @@ def create_task(
         config_version=1,
         created_at=now,
         updated_at=now,
+        next_run_at=now + timedelta(minutes=data.frequency_minutes),
     )
     session.add(task)
     session.commit()
@@ -136,15 +150,25 @@ def update_task(
     task_id: uuid.UUID,
     data: MonitoringTaskUpdate,
 ) -> MonitoringTaskPublic:
-    task = _get_task(session, owner_id, task_id)
+    task = _get_task(session, owner_id, task_id, for_update=True)
     changed = False
     if data.name is not None and data.name != task.name:
         task.name = data.name
         changed = True
-    if data.frequency_minutes is not None and data.frequency_minutes != task.frequency_minutes:
+    if (
+        data.frequency_minutes is not None
+        and data.frequency_minutes != task.frequency_minutes
+    ):
         task.frequency_minutes = data.frequency_minutes
+        if task.status == MonitoringTaskStatus.active:
+            task.next_run_at = datetime.now(UTC) + timedelta(
+                minutes=data.frequency_minutes
+            )
         changed = True
-    if data.threshold_config is not None and data.threshold_config != task.threshold_config:
+    if (
+        data.threshold_config is not None
+        and data.threshold_config != task.threshold_config
+    ):
         task.threshold_config = data.threshold_config
         changed = True
     if changed:
@@ -156,10 +180,8 @@ def update_task(
     return MonitoringTaskPublic.model_validate(task)
 
 
-def delete_task(
-    *, session: Session, owner_id: uuid.UUID, task_id: uuid.UUID
-) -> None:
-    task = _get_task(session, owner_id, task_id)
+def delete_task(*, session: Session, owner_id: uuid.UUID, task_id: uuid.UUID) -> None:
+    task = _get_task(session, owner_id, task_id, for_update=True)
     session.delete(task)
     session.commit()
 
@@ -172,7 +194,7 @@ def delete_task(
 def pause_task(
     *, session: Session, owner_id: uuid.UUID, task_id: uuid.UUID
 ) -> MonitoringTaskPublic:
-    task = _get_task(session, owner_id, task_id)
+    task = _get_task(session, owner_id, task_id, for_update=True)
     if task.status == MonitoringTaskStatus.paused:
         return MonitoringTaskPublic.model_validate(task)
     task.status = MonitoringTaskStatus.paused
@@ -187,7 +209,7 @@ def pause_task(
 def resume_task(
     *, session: Session, owner_id: uuid.UUID, task_id: uuid.UUID
 ) -> MonitoringTaskPublic:
-    task = _get_task(session, owner_id, task_id)
+    task = _get_task(session, owner_id, task_id, for_update=True)
     if task.status == MonitoringTaskStatus.active:
         return MonitoringTaskPublic.model_validate(task)
     if _active_count(session, owner_id) >= MAX_ACTIVE_TASKS:
@@ -195,6 +217,7 @@ def resume_task(
             f"active task limit reached ({MAX_ACTIVE_TASKS}); pause or delete existing tasks first"
         )
     task.status = MonitoringTaskStatus.active
+    task.next_run_at = datetime.now(UTC) + timedelta(minutes=task.frequency_minutes)
     task.updated_at = datetime.now(UTC)
     session.add(task)
     session.commit()
@@ -208,20 +231,53 @@ def resume_task(
 
 
 def _has_running_run(session: Session, task_id: uuid.UUID) -> bool:
-    return session.exec(
-        select(func.count(MonitoringTaskRun.id)).where(
-            MonitoringTaskRun.task_id == task_id,
+    return (
+        session.exec(
+            select(func.count(MonitoringTaskRun.id)).where(
+                MonitoringTaskRun.task_id == task_id,
+                MonitoringTaskRun.status == MonitoringTaskRunStatus.running,
+            )
+        ).one()
+        > 0
+    )
+
+
+def recover_stale_runs(*, session: Session, cutoff: datetime) -> int:
+    """分批结束超时运行记录，恢复因 worker 被强制终止而无法再次执行的任务。"""
+    records = session.exec(
+        select(MonitoringTaskRun)
+        .where(
             MonitoringTaskRun.status == MonitoringTaskRunStatus.running,
+            MonitoringTaskRun.triggered_at < cutoff,
         )
-    ).one() > 0
+        .limit(100)
+        .with_for_update(skip_locked=True)
+    ).all()
+    for record in records:
+        record.status = MonitoringTaskRunStatus.failed
+        record.finished_at = datetime.now(UTC)
+        record.result_summary = "worker interrupted or execution timed out"
+        session.add(record)
+    session.commit()
+    return len(records)
 
 
 def start_run(
-    *, session: Session, owner_id: uuid.UUID, task_id: uuid.UUID
-) -> MonitoringTaskRunPublic:
+    *,
+    session: Session,
+    owner_id: uuid.UUID,
+    task_id: uuid.UUID,
+    only_if_due: bool = False,
+) -> MonitoringTaskRunPublic | None:
     """触发一次运行；若同任务已有 running 记录则返回 skipped 而不重复执行。"""
-    task = _get_task(session, owner_id, task_id)
+    task = _get_task(session, owner_id, task_id, for_update=True)
     now = datetime.now(UTC)
+    # 扫描结果可能已经过期：锁内重新核对暂停状态、执行时间和其他进程的领取结果。
+    if only_if_due and (
+        task.status != MonitoringTaskStatus.active
+        or (task.next_run_at is not None and task.next_run_at > now)
+    ):
+        return None
     if _has_running_run(session, task.id):
         run = MonitoringTaskRun(
             task_id=task.id,
@@ -241,8 +297,6 @@ def start_run(
         status=MonitoringTaskRunStatus.running,
         triggered_at=now,
     )
-    from datetime import timedelta
-
     task.last_run_at = now
     task.next_run_at = now + timedelta(minutes=task.frequency_minutes)
     task.updated_at = now
@@ -265,7 +319,9 @@ def finish_run(
     if run is None or run.owner_id != owner_id:
         raise MonitoringTaskRunNotFoundError("monitoring task run not found")
     run.status = (
-        MonitoringTaskRunStatus.succeeded if succeeded else MonitoringTaskRunStatus.failed
+        MonitoringTaskRunStatus.succeeded
+        if succeeded
+        else MonitoringTaskRunStatus.failed
     )
     run.finished_at = datetime.now(UTC)
     if result_summary:

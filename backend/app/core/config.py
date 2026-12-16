@@ -5,6 +5,7 @@ from pydantic import (
     EmailStr,
     HttpUrl,
     PostgresDsn,
+    SecretStr,
     computed_field,
     field_validator,
     model_validator,
@@ -38,6 +39,12 @@ class Settings(BaseSettings):
     FRONTEND_HOST: str = "http://localhost:5173"
     # 业务日归属时区（日指标 metric_date 按此换算，时间仍存 UTC）
     SHOP_TIMEZONE: str = "Asia/Shanghai"
+
+    # 淘宝官方 TOP，只由部署方配置；密钥不经过前端或任务参数。
+    TAOBAO_COLLECTION_ENABLED: bool = False
+    TAOBAO_APP_KEY: SecretStr | None = None
+    TAOBAO_APP_SECRET: SecretStr | None = None
+    TAOBAO_SESSION: SecretStr | None = None
 
     # 浏览器会话使用 httpOnly Cookie，避免 Token 暴露给 JS
     AUTH_COOKIE_NAME: str = "access_token"

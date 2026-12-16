@@ -6,6 +6,19 @@
 - 响应体大小有上限；错误信息不含响应体与密钥；
 - 已知限制：解析后校验与实际连接之间存在 DNS rebinding 窗口，
   以"禁止重定向 + allowlist 域名"缓解；更严格需自定义 transport 固定 IP。
+  
+  ✅ 不允许调用方传入任意 URL，URL 由模板 + 受控 id 生成
+  ✅ 域名白名单，base_url 强校验
+  ✅ 强制 HTTPS，禁止 userinfo、自定义端口、IP host
+  ✅ 禁止 HTTP 重定向跳转
+  ✅ TLS verify 开启，不信任环境代理
+  ✅ DNS 解析结果全部校验为公网 IP
+  ✅ 响应大小上限，防止炸弹响应
+  ✅ 错误信息脱敏，不泄露原始响应内容
+  ✅ 限流 + 队列超时
+  ✅ 整体请求超时
+  ✅ 可重试策略可控
+  ✅ 抽象隔离，统一收口外部依赖
 """
 
 import asyncio
@@ -171,6 +184,14 @@ class HttpProvider(ABC):
         if not addrs or not all(is_public_ip(a) for a in addrs):
             raise ProviderBlockedError("resolved address is not public")
 
+    def request_options(self, request: ProviderRequest) -> tuple[str, dict[str, Any]]:
+        """返回 HTTP 方法和请求参数；默认 GET，签名来源可改用 POST 表单。
+
+        子类只构造接口参数，目标 URL、DNS 公网检查及重定向策略仍由基类控制。
+        每次网络尝试都会调用本方法，确保重试时重新生成时间戳和签名。
+        """
+        return "GET", {}
+
     async def _request_once(self, request: ProviderRequest) -> ProviderObservation:
         url = self.build_url(request)
         # 构造后再次确认 host 未被篡改
@@ -191,7 +212,8 @@ class HttpProvider(ABC):
                     verify=True,
                     trust_env=False,
                 ) as client:
-                    async with client.stream("GET", url, headers=headers) as resp:
+                    method, options = self.request_options(request)
+                    async with client.stream(method, url, headers=headers, **options) as resp:
                         if 300 <= resp.status_code < 400:
                             raise ProviderBlockedError("redirect not allowed")
                         if resp.status_code == 429:

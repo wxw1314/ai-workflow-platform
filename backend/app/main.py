@@ -1,20 +1,18 @@
 import logging
 import time
 import uuid
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import sentry_sdk
 from fastapi import FastAPI, Request
 from langfuse import Langfuse, get_client
-from sqlmodel import Session
 from starlette.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
 from app.core.checkpointer import checkpointer_manager
 from app.core.config import settings
-from app.core.db import async_engine, engine
-from app.domains.monitoring import scheduler as monitoring_scheduler
+from app.core.db import async_engine
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 logger = logging.getLogger(__name__)
@@ -47,20 +45,9 @@ async def lifespan(app: FastAPI):
     await checkpointer_manager.initialize()
     app.state.checkpointer = checkpointer_manager.checkpointer
 
-    # 启动监控调度器
-    @contextmanager
-    def _session_factory():
-        with Session(engine) as s:
-            yield s
-
-    await monitoring_scheduler.start(_session_factory)
-
     try:
         yield
     finally:
-        # 停止监控调度器
-        await monitoring_scheduler.stop()
-
         # 关闭 Checkpointer
         await checkpointer_manager.close()
 

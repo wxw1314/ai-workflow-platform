@@ -1,46 +1,47 @@
-"""EC-044 监控任务调度器。
+"""独立监控进程使用的数据库扫描器和任务执行器。
 
-使用 APScheduler AsyncIOScheduler + MemoryJobStore（单 worker）。
-多 worker 场景需改用共享 JobStore（已知限制，与现有限流实现一致）。
-
-调度逻辑：
-- 启动时从 DB 恢复所有 active 任务，注册 IntervalTrigger。
-- 任务执行通过 session_factory 拿 Session，owner_id 来自 DB 行，不信任外部传入。
-- 只读采集：start_run / finish_run；禁止自动调价或发布促销。
-- 进程重启后 last_run_at 已持久化，next_run_at 由 Scheduler 重新计算。
+API 仅维护 monitoring_tasks；本模块按 next_run_at 领取到期任务。
+调度进程由 PostgreSQL 会话级锁保证单实例，不在 FastAPI worker 内启动。
 """
 
+import asyncio
 import logging
 import uuid
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
 
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.interval import IntervalTrigger
 from sqlmodel import Session, select
 
-from app.models_ecommerce import MonitoringTask, MonitoringTaskStatus
+from app.models_ecommerce import (
+    MonitoringTask,
+    MonitoringTaskStatus,
+    MonitoringTaskType,
+)
 
 logger = logging.getLogger(__name__)
 
-_scheduler = AsyncIOScheduler()
+SessionFactory = Callable[[], AbstractContextManager[Session]]
+POLL_SECONDS = 5
+BATCH_SIZE = 20
+TASK_TIMEOUT_SECONDS = 120
+# 比单次任务超时多留一分钟，避免恢复仍在正常退出的运行记录。
+STALE_AFTER_SECONDS = TASK_TIMEOUT_SECONDS + 60
 
 
-def get_scheduler() -> AsyncIOScheduler:
-    return _scheduler
-
-
-def _job_id(task_id: uuid.UUID) -> str:
-    return f"monitoring_task_{task_id}"
-
-
-def _make_trigger(frequency_minutes: int) -> IntervalTrigger:
-    return IntervalTrigger(minutes=frequency_minutes)
-
-
-async def _dispatch(task_id: uuid.UUID, session_factory: type[Session]) -> None:
-    """执行单次监控采集（只读分析，不写调价/促销）。"""
+async def _dispatch(
+    task_id: uuid.UUID,
+    session_factory: SessionFactory,
+    *,
+    only_if_due: bool = False,
+) -> None:
+    """执行单次监控：价格任务先采集再分析，指标任务直接分析已有经营数据。"""
+    from app.domains.monitoring import rules as monitoring_rules
+    from app.domains.monitoring.alert_schemas import AlertCreate
+    from app.domains.monitoring.alert_service import raise_alert
     from app.domains.monitoring.service import (
         MonitoringTaskNotFoundError,
+        MonitoringTaskRunNotFoundError,
         finish_run,
         start_run,
     )
@@ -51,85 +52,181 @@ async def _dispatch(task_id: uuid.UUID, session_factory: type[Session]) -> None:
             return
         owner_id = task.owner_id
 
-    with session_factory() as session:
-        try:
-            run = start_run(session=session, owner_id=owner_id, task_id=task_id)
-            if run.status.value == "skipped":
+    run = None
+    try:
+        with session_factory() as session:
+            # 先持久化运行状态并检查重叠执行，再发起外部请求。
+            run = start_run(
+                session=session,
+                owner_id=owner_id,
+                task_id=task_id,
+                only_if_due=only_if_due,
+            )
+            if run is None or run.status.value == "skipped":
                 return
-            # 此处扩展：调用竞品分析或指标分析 service（只读）
+            # 使用领取后的配置，避免扫描与领取之间 API 修改了阈值或执行频率。
+            task = session.get(MonitoringTask, task_id)
+            if task is None:
+                return
+            task_type = task.task_type
+            target_id = task.target_id
+            threshold_config = task.threshold_config
+            config_version = task.config_version
+
+        collection_summary = None
+        if task_type == MonitoringTaskType.price_monitor:
+            from app.domains.competitors.collection_service import collect_price
+
+            # 数据库会话已关闭；采集失败直接进入失败分支，不继续本轮价格告警。
+            collection_summary = await collect_price(
+                session_factory=session_factory,
+                owner_id=owner_id,
+                competitor_product_id=target_id,
+            )
+
+        with session_factory() as session:
+            # 暂停不会撤销已发出的只读采集，但应停止按旧配置产生新的告警。
+            current_task = session.get(MonitoringTask, task_id)
+            if current_task is None:
+                return
+            if (
+                current_task.status != MonitoringTaskStatus.active
+                or current_task.config_version != config_version
+            ):
+                finish_run(
+                    session=session,
+                    owner_id=owner_id,
+                    run_id=run.id,
+                    succeeded=True,
+                    result_summary="task changed; alert evaluation skipped",
+                )
+                return
+            # EC-044/045 续：按任务类型评估阈值，命中则生成告警（只读评估）。
+            if task_type == MonitoringTaskType.price_monitor:
+                results = monitoring_rules.evaluate_price(
+                    session=session,
+                    owner_id=owner_id,
+                    competitor_product_id=target_id,
+                    threshold_config=threshold_config,
+                )
+            elif task_type == MonitoringTaskType.metric_monitor:
+                results = monitoring_rules.evaluate_metric(
+                    session=session,
+                    owner_id=owner_id,
+                    product_id=target_id,
+                    threshold_config=threshold_config,
+                )
+            else:
+                results = []
+
+            for result in results:
+                if not result.triggered:
+                    continue
+                # 同一问题持续存在时由 raise_alert 合并计数，不会刷屏。
+                raise_alert(
+                    session=session,
+                    owner_id=owner_id,
+                    data=AlertCreate(
+                        task_id=task_id,
+                        rule_key=result.rule_key,
+                        severity=result.severity,
+                        evidence=result.evidence,
+                    ),
+                )
+
+            result_summary = (
+                "; ".join(
+                    filter(None, [collection_summary, *(r.summary for r in results)])
+                )
+                or "ok"
+            )
             finish_run(
                 session=session,
                 owner_id=owner_id,
                 run_id=run.id,
                 succeeded=True,
-                result_summary="ok",
+                result_summary=result_summary,
             )
-            # EC-045：run 完成后评估规则，触发告警（只读评估，不调价）
-            try:
-                from app.domains.monitoring.alert_service import raise_alert
-                from app.domains.monitoring.alert_schemas import AlertCreate, AlertSeverity
-
-                # 首版：仅记录 run 完成的信息性告警，实际规则评估由后续 EC 扩展
-                # 此处不产生告警，占位供后续业务规则接入
-                _ = (raise_alert, AlertCreate, AlertSeverity)  # noqa: F841
-            except Exception:
-                logger.exception("alert evaluation failed for task %s (non-fatal)", task_id)
-        except MonitoringTaskNotFoundError:
-            logger.warning("dispatch: task %s not found, skipping", task_id)
-        except Exception:
-            logger.exception("dispatch: task %s failed", task_id)
-            try:
-                finish_run(
-                    session=session,
-                    owner_id=owner_id,
-                    run_id=run.id,
-                    succeeded=False,
-                    result_summary="unexpected error",
-                )
-            except Exception:
-                pass
-
-
-def register_task(task_id: uuid.UUID, frequency_minutes: int, session_factory: type[Session]) -> None:
-    """注册或更新一个调度任务。"""
-    jid = _job_id(task_id)
-    if _scheduler.get_job(jid):
-        _scheduler.reschedule_job(jid, trigger=_make_trigger(frequency_minutes))
-    else:
-        _scheduler.add_job(
-            _dispatch,
-            trigger=_make_trigger(frequency_minutes),
-            id=jid,
-            args=[task_id, session_factory],
-            replace_existing=True,
-            misfire_grace_time=60,
-        )
+    except MonitoringTaskNotFoundError:
+        logger.warning("dispatch: task %s not found, skipping", task_id)
+    except (Exception, asyncio.CancelledError) as exc:
+        # 只记录固定消息，不把外部响应或请求凭据放进 traceback。
+        logger.error("dispatch: task %s failed", task_id)
+        if run is not None:
+            # 使用新会话收尾，避免复用已发生写入错误或回滚的会话。
+            with session_factory() as session:
+                try:
+                    finish_run(
+                        session=session,
+                        owner_id=owner_id,
+                        run_id=run.id,
+                        succeeded=False,
+                        result_summary="collection or evaluation failed",
+                    )
+                except MonitoringTaskRunNotFoundError:
+                    # API 删除任务时会级联删除运行记录，无需重建该记录。
+                    logger.info(
+                        "monitoring task %s was deleted during execution", task_id
+                    )
+        if isinstance(exc, asyncio.CancelledError):
+            # 完成状态记录后仍传播取消，保证服务关闭与调度器取消任务的语义。
+            raise
 
 
-def unregister_task(task_id: uuid.UUID) -> None:
-    jid = _job_id(task_id)
-    if _scheduler.get_job(jid):
-        _scheduler.remove_job(jid)
+async def scan_due(
+    session_factory: SessionFactory,
+    *,
+    stop_event: asyncio.Event,
+    check_leader: Callable[[], None],
+) -> None:
+    """一轮只读取有限数量的任务 ID；实际领取时会在事务中再次判断到期条件。"""
+    from app.domains.monitoring.service import recover_stale_runs
 
-
-async def start(session_factory: type[Session]) -> None:
-    """FastAPI lifespan 中调用；从 DB 恢复 active 任务后启动调度器。"""
+    check_leader()
     with session_factory() as session:
-        tasks = list(
+        recover_stale_runs(
+            session=session,
+            cutoff=datetime.now(UTC) - timedelta(seconds=STALE_AFTER_SECONDS),
+        )
+        ids = list(
             session.exec(
-                select(MonitoringTask).where(
-                    MonitoringTask.status == MonitoringTaskStatus.active
+                select(MonitoringTask.id)
+                .where(
+                    MonitoringTask.status == MonitoringTaskStatus.active,
+                    (MonitoringTask.next_run_at.is_(None))
+                    | (MonitoringTask.next_run_at <= datetime.now(UTC)),
                 )
+                .order_by(MonitoringTask.next_run_at, MonitoringTask.id)
+                .limit(BATCH_SIZE)
             ).all()
         )
-    for task in tasks:
-        register_task(task.id, task.frequency_minutes, session_factory)
-        logger.info("scheduler: restored task %s freq=%dm", task.id, task.frequency_minutes)
-    _scheduler.start()
-    logger.info("monitoring scheduler started with %d tasks", len(tasks))
+
+    for task_id in ids:
+        if stop_event.is_set():
+            break
+        # 每个任务前验证独占连接仍然有效；锁连接丢失后立即退出，不继续领取任务。
+        check_leader()
+        try:
+            await asyncio.wait_for(
+                _dispatch(task_id, session_factory, only_if_due=True),
+                timeout=TASK_TIMEOUT_SECONDS,
+            )
+        except TimeoutError:
+            logger.error("monitoring task %s exceeded execution timeout", task_id)
 
 
-async def stop() -> None:
-    if _scheduler.running:
-        _scheduler.shutdown(wait=False)
-        logger.info("monitoring scheduler stopped")
+async def run_forever(
+    session_factory: SessionFactory,
+    *,
+    stop_event: asyncio.Event,
+    check_leader: Callable[[], None],
+) -> None:
+    """串行执行有界批次；收到退出信号后完成当前任务，不再领取新任务。"""
+    while not stop_event.is_set():
+        await scan_due(
+            session_factory, stop_event=stop_event, check_leader=check_leader
+        )
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=POLL_SECONDS)
+        except TimeoutError:
+            pass
