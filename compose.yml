@@ -48,13 +48,15 @@ services:
 
   backend:
     image: backend:latest
+    # 默认四个 API worker；开发用 override 文件会替换为 fastapi dev。
+    command: ["fastapi", "run", "--workers", "4"]
     depends_on:
       db:
         condition: service_healthy
         restart: true
       milvus:
         condition: service_healthy
-    environment:
+    environment: &backend-environment
       PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
       SECRET_KEY: ${SECRET_KEY:?Variable not set}
       FIRST_SUPERUSER: ${FIRST_SUPERUSER:?Variable not set}
@@ -84,7 +86,7 @@ services:
       timeout: 5s
       retries: 5
 
-    build:
+    build: &backend-build
       context: .
       dockerfile: backend/Dockerfile
     labels:
@@ -97,6 +99,29 @@ services:
       # Route HTTP traffic for this domain
       - traefik.http.routers.backend-http.rule=Host(`${DOMAIN:-localhost}`)
       - traefik.http.routers.backend-http.entrypoints=http
+
+  # 后台监控与 API 共用代码镜像，只有这个服务负责定时领取和执行任务。
+  monitoring-worker:
+    image: backend:latest
+    build: *backend-build
+    command: ["python", "-m", "app.workers.monitoring"]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 130s
+    deploy:
+      replicas: 1
+    depends_on:
+      db:
+        condition: service_healthy
+        restart: true
+    environment:
+      <<: *backend-environment
+      TAOBAO_COLLECTION_ENABLED: ${TAOBAO_COLLECTION_ENABLED:-false}
+      TAOBAO_APP_KEY: ${TAOBAO_APP_KEY:-}
+      TAOBAO_APP_SECRET: ${TAOBAO_APP_SECRET:-}
+      TAOBAO_SESSION: ${TAOBAO_SESSION:-}
+    labels:
+      - traefik.enable=false
 
   etcd:
     image: quay.io/coreos/etcd:v3.5.18

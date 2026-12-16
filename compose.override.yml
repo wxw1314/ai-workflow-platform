@@ -38,6 +38,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     # command: sleep infinity  # Infinite loop to keep container alive doing nothing
+    # 开发模式使用单进程热更新；多 worker 部署请显式选择 compose.deploy.yml。
     command:
       - fastapi
       - dev

@@ -85,6 +85,14 @@
    uv run fastapi dev               # 启动开发服务器（http://localhost:8000）
    ```
 
+   监控任务需要在另一个终端的 `backend/` 目录运行：
+
+   ```bash
+   uv run python -m app.workers.monitoring
+   ```
+
+   API 可多 worker 部署，监控进程保持单实例；详见[独立监控进程说明](docs/monitoring-worker.md)。
+
 4. **前端启动**（在项目根目录）：
 
    ```bash

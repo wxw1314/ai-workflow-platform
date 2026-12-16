@@ -46,6 +46,8 @@ services:
 
   backend:
     restart: always
+    # 显式覆盖开发启动命令；部署 API 使用四个进程。
+    command: ["fastapi", "run", "--workers", "4"]
     environment:
       FRONTEND_HOST: https://${DOMAIN:?Variable not set}
     labels:
