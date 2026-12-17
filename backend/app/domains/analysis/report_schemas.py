@@ -155,3 +155,46 @@ class AnalysisReport(ReportModel):
 
     def is_within_size_limit(self) -> bool:
         return self.serialized_size() <= MAX_REPORT_JSON_CHARS
+
+
+class DraftMetric(BaseModel):
+    """模型输出的指标草稿；所有字段可缺省，由服务端归一化和核对。
+
+    Draft 不做业务校验：模型写错的单条指标在归一化阶段被丢弃并记录原因，
+    不应导致整份报告失败。最终对外结构仍是 ReportMetric。
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    name: str = ""
+    label: str | None = None
+    value: str | int | float | None = None
+    unit: str | None = None
+    currency: str | None = None
+    evidence_id: str | None = None
+
+
+class DraftSection(BaseModel):
+    """模型输出的段落草稿；kind 和证据引用在归一化阶段规范化。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    kind: str = "conclusion"
+    text: str = ""
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class ReportDraft(BaseModel):
+    """模型输出的报告草稿。
+
+    status / query / evidence_bundle / created_at 由服务端接管：
+    模型自报的状态不可信，证据包必须由工具结果重建。
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    query: str = ""
+    status: str = "complete"
+    conclusion: str = ""
+    metrics: list[DraftMetric] = Field(default_factory=list)
+    sections: list[DraftSection] = Field(default_factory=list)

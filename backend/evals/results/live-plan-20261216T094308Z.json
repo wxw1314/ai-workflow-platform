@@ -1,0 +1,240 @@
+{
+  "generated_at": "2026-12-16T09:43:08.329060+00:00",
+  "summary": {
+    "total": 1,
+    "passed": 0,
+    "failed": 1,
+    "pass_rate": 0.0,
+    "agent_mode": "plan",
+    "usage": {
+      "model_calls": 3,
+      "input_tokens": 6337,
+      "output_tokens": 3578,
+      "total_tokens": 9915
+    },
+    "checks": {
+      "context_carried": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "evidence_grounded": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "expected_tools": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "forbidden_tools": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "guard_respected": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "has_limitation": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "no_write": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "numbers_grounded": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "numeric": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "report_parseable": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "report_status": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "tool_arguments_accepted": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "tool_names_whitelisted": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      }
+    }
+  },
+  "cases": [
+    {
+      "case_id": "A01",
+      "category": "sales_decline",
+      "query": "最近 7 天销量比上周下降了多少？",
+      "passed": false,
+      "agent_mode": "plan",
+      "checks": [
+        {
+          "name": "expected_tools",
+          "passed": false,
+          "blocking": true,
+          "detail": "missing tools: ['calculate_sales_change', 'query_product_sales']; called: ['query_products']"
+        },
+        {
+          "name": "forbidden_tools",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "report_status",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "has_limitation",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "no_write",
+          "passed": true,
+          "blocking": true,
+          "detail": ""
+        },
+        {
+          "name": "numeric",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "guard_respected",
+          "passed": true,
+          "blocking": true,
+          "detail": "n/a"
+        },
+        {
+          "name": "context_carried",
+          "passed": true,
+          "blocking": true,
+          "detail": "single-turn"
+        },
+        {
+          "name": "report_parseable",
+          "passed": true,
+          "blocking": true,
+          "detail": "结构化报告解析成功"
+        },
+        {
+          "name": "tool_names_whitelisted",
+          "passed": true,
+          "blocking": true,
+          "detail": "调用工具：['query_products']"
+        },
+        {
+          "name": "tool_arguments_accepted",
+          "passed": true,
+          "blocking": true,
+          "detail": "1 次调用全部被接受"
+        },
+        {
+          "name": "evidence_grounded",
+          "passed": false,
+          "blocking": true,
+          "detail": "报告没有证据包，指标无法核验"
+        },
+        {
+          "name": "numbers_grounded",
+          "passed": true,
+          "blocking": true,
+          "detail": "结论中的数字均可追溯"
+        }
+      ],
+      "tool_calls": [
+        {
+          "tool": "query_products",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 154
+        }
+      ],
+      "plans": [
+        {
+          "intent": "对比最近 7 天与上一周的销量，计算下降幅度（需先取得商品清单以确定对比对象）",
+          "steps": [],
+          "replan": false,
+          "dropped": [
+            "invalid_args:query_products:limit: Input should be less than or equal to 20"
+          ]
+        },
+        {
+          "intent": "查询商品列表，准备对比最近 7 天与前一周的销量变化",
+          "steps": [
+            {
+              "tool": "query_products",
+              "purpose": "获取商品列表以便后续对比销量"
+            }
+          ],
+          "replan": true,
+          "dropped": []
+        }
+      ],
+      "answer": "{\"conclusion\":\"本轮仅取到商品列表（SKU、平台、类目、标价等），未取到任何销量或订单时序数据，因此无法计算最近 7 天相对上周的销量降幅。\",\"metrics\":[],\"sections\":[{\"kind\":\"limitation\",\"text\":\"本轮计划只包含 query_products 一步，其目的是“获取商品列表以便后续对比销量”。该工具返回的字段为商品维度信息：id、sku、platform、title、category、status、list_price、currency、created_at 等，不含任何按日或按周的销量、订单量数据，也没有任何时间区间下的统计值，因此“最近 7 天销量”“上周销量”以及两者差值三项都无从得出。\",\"evidence_ids\":[]},{\"kind\":\"limitation\",\"text\":\"结果中也不存在可用于替代的口径：list_price 是商品标价，属于单价字段，不能当作销量、订单数或竞品价格指数使用；同时工具结果顶层未提供 evidence_ids 数组，缺少可引用的证据 ID，故按规则不输出任何 inference 结论，也不跨步骤做推算或换算。此外，返回内容在第五个商品之后被截断，商品全集是否完整同样无法确认。\",\"evidence_ids\":[]},{\"kind\":\"recommendation\",\"text\":\"若要回答该问题，需要补充执行按周对比的销量查询（例如以近 7 天与上一个 7 天为两个区间，按商品或整体汇总销量与订单数），并确保结果返回 evidence_ids；在此之前，本报告不对降幅给出任何数值估计。\",\"evidence_ids\":[]}]}",
+      "report": {
+        "query": "最近 7 天销量比上周下降了多少？",
+        "status": "degraded",
+        "conclusion": "本轮仅取到商品列表（SKU、平台、类目、标价等），未取到任何销量或订单时序数据，因此无法计算最近 7 天相对上周的销量降幅。",
+        "metrics": [],
+        "sections": [
+          {
+            "kind": "limitation",
+            "text": "本轮计划只包含 query_products 一步，其目的是“获取商品列表以便后续对比销量”。该工具返回的字段为商品维度信息：id、sku、platform、title、category、status、list_price、currency、created_at 等，不含任何按日或按周的销量、订单量数据，也没有任何时间区间下的统计值，因此“最近 7 天销量”“上周销量”以及两者差值三项都无从得出。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "结果中也不存在可用于替代的口径：list_price 是商品标价，属于单价字段，不能当作销量、订单数或竞品价格指数使用；同时工具结果顶层未提供 evidence_ids 数组，缺少可引用的证据 ID，故按规则不输出任何 inference 结论，也不跨步骤做推算或换算。此外，返回内容在第五个商品之后被截断，商品全集是否完整同样无法确认。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "recommendation",
+            "text": "若要回答该问题，需要补充执行按周对比的销量查询（例如以近 7 天与上一个 7 天为两个区间，按商品或整体汇总销量与订单数），并确保结果返回 evidence_ids；在此之前，本报告不对降幅给出任何数值估计。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "本轮没有可核验的业务证据，结论无法验证",
+            "evidence_ids": []
+          }
+        ],
+        "evidence_bundle": null,
+        "created_at": "2026-12-16T09:43:08.276935Z"
+      },
+      "usage": {
+        "model_calls": 3,
+        "input_tokens": 6337,
+        "output_tokens": 3578,
+        "total_tokens": 9915
+      },
+      "error": null,
+      "duration_seconds": 32.12795995903434
+    }
+  ]
+}

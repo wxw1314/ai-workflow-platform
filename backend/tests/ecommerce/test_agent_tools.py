@@ -380,8 +380,8 @@ def _seed_ranked_sales(db: Session, owner: User) -> dict[str, str]:
 def test_rank_products_by_sales_top_revenue(db: Session, owner: User) -> None:
     """按销售额 Top 排名：一次调用返回全商品排名，A 第一。
 
-    脱敏后 total_revenue 和 total_units_sold 变为固定步长区间（金额步长 100 元、
-    件数步长 10 件），断言改为验证区间格式与排序正确性，不依赖绝对值。
+    销售聚合值（销售额、销量）按业务需要给模型真值，断言验证原始数值
+    与排序正确性；价格类字段仍以指数形式输出。
     """
     ids = _seed_ranked_sales(db, owner)
     result = payload_of(
@@ -395,14 +395,14 @@ def test_rank_products_by_sales_top_revenue(db: Session, owner: User) -> None:
     ranked_skus = [i["sku"] for i in items]
     assert ranked_skus[0] == "RANK-A"
     assert "RANK-C" not in ranked_skus, "无销售商品不应出现在排名中"
-    # 300 元 → 步长 100 → "300-399"；3 件 → 步长 10 → "0-9"
-    assert items[0]["total_revenue"] == "300-399"
-    assert items[0]["total_units_sold"] == "0-9"
+    # 聚合值给模型真值：300 元、3 件，不做区间脱敏
+    assert Decimal(str(items[0]["total_revenue"])) == Decimal("300")
+    assert items[0]["total_units_sold"] == 3
     assert ids  # 保持变量使用
 
 
 def test_rank_products_by_sales_top_units(db: Session, owner: User) -> None:
-    """按销量排序：B 销量 6 最高，脱敏后区间为 "0-9"。"""
+    """按销量排序：B 销量 6 最高，聚合值给模型真值。"""
     _seed_ranked_sales(db, owner)
     result = payload_of(
         tools_for(db, owner)["rank_products_by_sales"].invoke(
@@ -415,8 +415,7 @@ def test_rank_products_by_sales_top_units(db: Session, owner: User) -> None:
     )
     items = result["data"]["items"]
     assert items[0]["sku"] == "RANK-B"
-    # 6 件 → 步长 10 → "0-9"
-    assert items[0]["total_units_sold"] == "0-9"
+    assert items[0]["total_units_sold"] == 6
 
 
 def test_rank_products_by_sales_empty_period_is_explicit(

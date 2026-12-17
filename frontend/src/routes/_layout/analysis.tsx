@@ -38,11 +38,18 @@ interface ToolStatus {
   status: "running" | "success" | "degraded" | "error" | "interrupted"
 }
 
+// 计划执行模式下的分析计划（后端 plan/replan 事件）
+interface PlanStepView {
+  tool: string
+  purpose: string
+}
+
 interface ChatMessage {
   id: string
   type: "human" | "ai"
   content: string
   tools?: ToolStatus[]
+  plan?: PlanStepView[]
   report?: AnalysisReport
   state?: "running" | "complete" | "stopped" | "failed"
   notice?: string
@@ -316,6 +323,22 @@ function AnalysisPage() {
             case "tool_end":
               updateMessage((message) => updateTool(message, event, payload))
               break
+            case "plan": {
+              // 计划执行模式：后端先给出计划/重规划，再逐个执行工具。
+              // 只保留工具名和目的，长度截断和字段校验与工具事件保持一致。
+              const rawSteps = Array.isArray(payload.steps) ? payload.steps : []
+              const plan = rawSteps
+                .filter(
+                  (step): step is Record<string, unknown> =>
+                    typeof step === "object" && step !== null,
+                )
+                .map((step) => ({
+                  tool: String(step.tool ?? "").slice(0, 128),
+                  purpose: String(step.purpose ?? "").slice(0, 200),
+                }))
+              updateMessage((message) => ({ ...message, plan }))
+              break
+            }
             case "report":
               report = parseReport(payload.report) ?? report
               break
@@ -497,6 +520,30 @@ function AnalysisPage() {
                     : "flex-1"
                 }`}
               >
+                {/* 计划执行模式的分析计划：先展示计划，再展示工具执行过程 */}
+                {message.type === "ai" &&
+                  message.plan &&
+                  message.plan.length > 0 && (
+                    <div className="mb-3 rounded-md border border-dashed bg-muted/30 p-3 text-xs">
+                      <div className="mb-1 font-medium text-muted-foreground">
+                        分析计划
+                      </div>
+                      <ol className="list-decimal space-y-1 pl-4">
+                        {message.plan.map((step, i) => (
+                          <li key={i}>
+                            <span className="font-mono">{step.tool}</span>
+                            {step.purpose && (
+                              <span className="text-muted-foreground">
+                                {" "}
+                                — {step.purpose}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+
                 {/* 工具执行过程 */}
                 {message.type === "ai" &&
                   message.tools &&

@@ -76,6 +76,7 @@ from app.domains.sales.promotion_schemas import PromotionPublic
 from app.domains.sales.promotion_service import (
     PromotionNotFoundError,
     PromotionRangeError,
+    list_product_promotions,
     list_promotions,
 )
 from app.domains.sales.stats_schemas import AggregateSales, CompareSales
@@ -222,9 +223,13 @@ def list_products(
     category: str | None = None,
     min_price: Decimal | None = None,
     max_price: Decimal | None = None,
+    product_id: uuid.UUID | None = None,
+    sku: str | None = None,
 ) -> QueryPage:
     """当前租户的商品列表；无匹配时返回空结果和说明。"""
     page = _page_params(skip, limit)
+    if sku is not None and (not sku.strip() or len(sku) > 128):
+        raise QueryError(QueryErrorCode.invalid_argument, "sku must contain 1 to 128 characters")
     products, total = _call(
         get_products,
         session=session,
@@ -236,13 +241,19 @@ def list_products(
         category=category,
         min_price=min_price,
         max_price=max_price,
+        product_id=product_id,
+        sku=sku,
     )
+    notes = () if total else ("no products matched the given filters",)
+    if sku is not None and total > 1:
+        # SKU 仅在同账号同平台内唯一，跨平台候选不能由模型任意选一个。
+        notes = ("该 SKU 匹配多个平台的商品，请用户确认平台或商品 ID 后再查询销量等数据；不得任意选择候选。",)
     return _page(
         source="products",
         items=[ProductPublic.model_validate(p) for p in products],
         total=total,
         page=page,
-        notes=() if total else ("no products matched the given filters",),
+        notes=notes,
     )
 
 
@@ -561,6 +572,7 @@ def promotions(
     status=None,
     skip: int = 0,
     limit: int = DEFAULT_PAGE_LIMIT,
+    product_id: uuid.UUID | None = None,
 ) -> QueryPage:
     """促销列表；时间窗口必须同时给出或同时缺省。"""
     if (start is None) != (end is None):
@@ -570,6 +582,26 @@ def promotions(
     if start is not None and end is not None:
         validate_time_window(start, end)
     page = _page_params(skip, limit)
+    if product_id is not None:
+        if start is None or end is None:
+            raise QueryError(QueryErrorCode.invalid_argument, "product promotions require start and end")
+        # 复用商品归属校验和 promotion_products 双重 owner 过滤，不查询其他商品活动。
+        result = _call(
+            list_product_promotions, session=session, owner_id=context.owner_id,
+            product_id=product_id, start=start, end=end,
+            statuses=[status] if status is not None else None,
+        )
+        if result.truncated:
+            # 上游结果超过100条时总数未知，不能把已截断的列表当成完整活动背景。
+            raise QueryError(QueryErrorCode.result_too_large, "too many product promotions; narrow the time range")
+        notes = [result.note, "同期促销仅是分析背景，不能据此证明销量变化的原因。"]
+        if result.has_overlap:
+            notes.append("商品存在时间重叠的促销，未计算折扣叠加后的实际成交价。")
+        return _page(
+            source="promotions.product", items=result.data[page.skip:page.skip + page.limit],
+            total=len(result.data), page=page, period=_instant_period(start, end),
+            notes=tuple(notes),
+        )
     records, total = _call(
         list_promotions,
         session=session,

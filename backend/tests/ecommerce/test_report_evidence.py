@@ -146,7 +146,10 @@ def test_stream_and_history_use_same_turn_evidence_and_drop_unverified_metrics()
     )
     first, second = history[1]["report"], history[3]["report"]
     assert [metric["value"] for metric in first["metrics"]] == ["3"]
-    assert first["metrics"][0]["evidence_id"] == "sales.1.total_units_sold"
+    assert (
+        first["metrics"][0]["evidence_id"]
+        == f"sales.{product_id}.2026-12-01.2026-12-07.total_units_sold"
+    )
     assert first["sections"][0]["kind"] == "limitation"
     assert second["metrics"] == []
     assert second["evidence_bundle"] is None

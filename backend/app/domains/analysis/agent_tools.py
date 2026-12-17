@@ -16,6 +16,7 @@ compare_competitor_prices。
 import copy
 import json
 import logging
+import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping
@@ -36,6 +37,7 @@ from app.domains.analysis.query_schemas import (
     QueryPage,
     QueryValue,
 )
+from app.domains.analysis.report_evidence import evidence_ids_for_tool
 from app.models_ecommerce import (
     Platform,
     ProductStatus,
@@ -105,6 +107,8 @@ class ToolCallRecord:
     result: str = ""  # 脱敏后的完整 JSON 字符串
     raw_data: dict[str, Any] | None = None  # 脱敏前的原始 data 子树（仅 status=ok 时有值）
     arguments: dict[str, Any] = field(default_factory=dict)
+    # 记录本次调用后累计消耗的工具执行时长，便于排查 time_budget 拒绝。
+    budget_seconds: float = 0.0
 
 
 def _dumps(payload: Any) -> str:
@@ -140,15 +144,15 @@ def _find_item_lists(node: Any) -> list[dict[str, Any]]:
     return found
 
 
-def _serialize(payload: dict[str, Any], max_chars: int) -> str:
-    """序列化工具结果；超过字符上限时裁剪最大的 items 列表并标注截断。
+def _fit_payload(payload: dict[str, Any], max_chars: int) -> dict[str, Any]:
+    """在字符上限内裁剪最大的 items 列表并标注截断，返回可序列化的 payload。
 
     裁剪只影响列表条目，不改变 total、source、period 等元数据，
-    因此模型仍能看到真实总量并主动分页。
+    因此模型仍能看到真实总量并主动分页。证据 ID 必须在裁剪之后推导，
+    避免模型引用已经被裁掉的条目。
     """
-    text = _dumps(payload)
-    if len(text) <= max_chars:
-        return text
+    if len(_dumps(payload)) <= max_chars:
+        return payload
 
     trimmed = copy.deepcopy(payload)
     note = "结果超过长度上限，已按条目截断；请缩小时间范围或分页后重新查询。"
@@ -169,17 +173,14 @@ def _serialize(payload: dict[str, Any], max_chars: int) -> str:
             trimmed.setdefault("notes", [])
             trimmed["notes"].append(note)
             marked = True
-        text = _dumps(trimmed)
-        if len(text) <= max_chars:
-            return text
+        if len(_dumps(trimmed)) <= max_chars:
+            return trimmed
 
     # 无法通过裁剪列表降下来时，返回明确的超限错误，而不是把半截 JSON 交给模型。
-    return _dumps(
-        _error_payload(
-            str(payload.get("tool", "unknown")),
-            QueryErrorCode.result_too_large.value,
-            "result exceeds the output limit and cannot be truncated safely",
-        )
+    return _error_payload(
+        str(payload.get("tool", "unknown")),
+        QueryErrorCode.result_too_large.value,
+        "result exceeds the output limit and cannot be truncated safely",
     )
 
 
@@ -213,6 +214,9 @@ class ToolCallGuard:
         self._cache: dict[str, str] = {}
         self._repeats: dict[str, int] = {}
         self.records: list[ToolCallRecord] = []
+        # SQLAlchemy Session 不支持同一会话的并发操作。模型一轮里并行调用多个
+        # 工具时 ToolNode 会并发执行，这里用可重入锁把所有工具串行化。
+        self._lock = threading.RLock()
 
     @property
     def call_count(self) -> int:
@@ -245,6 +249,7 @@ class ToolCallGuard:
                 code=code,
                 result_chars=len(text),
                 arguments=dict(arguments),
+                budget_seconds=self.executed_seconds,
             )
         )
         logger.warning(
@@ -256,6 +261,21 @@ class ToolCallGuard:
         return text
 
     def invoke(
+        self,
+        tool_name: str,
+        arguments: Mapping[str, Any],
+        operation: Callable[[], dict[str, Any]],
+    ) -> str:
+        """串行执行一次工具调用，保证同一 Session 不被并发访问。
+
+        LangGraph 的 ToolNode 会并发执行同一轮里的多个 tool_call；这些工具
+        共享同一个同步 Session，必须在这里排队，否则 SQLAlchemy 会抛
+        "concurrent operations are not permitted"。
+        """
+        with self._lock:
+            return self._invoke(tool_name, arguments, operation)
+
+    def _invoke(
         self,
         tool_name: str,
         arguments: Mapping[str, Any],
@@ -276,7 +296,8 @@ class ToolCallGuard:
                 tool_name,
                 arguments,
                 "tool_time_budget",
-                f"本次分析的工具累计执行时长已超过 {self.max_seconds:.0f} 秒，"
+                f"本次分析的工具累计执行时长已超过 {self.max_seconds:.0f} 秒"
+                f"（实际 {self.executed_seconds:.1f} 秒），"
                 "请基于已有结果总结，不要继续调用工具。",
             )
 
@@ -293,6 +314,7 @@ class ToolCallGuard:
                     code="repeated_call",
                     result_chars=len(cached),
                     arguments=dict(arguments),
+                    budget_seconds=self.executed_seconds,
                 )
             )
             logger.info(
@@ -329,20 +351,30 @@ class ToolCallGuard:
         self._executed_seconds += duration_ms / 1000.0
 
         if status == "ok":
-            # 在脱敏前保留原始 data 子树，供前端数据展示使用；
-            # LLM 只看脱敏后的版本，原始数值不进入模型上下文。
+            # 在脱敏前保留原始 data 子树，供前端数据展示使用。
             raw_data = copy.deepcopy(payload.get("data"))
-            payload = _mask_for_llm(payload)
-            payload = {
-                "ok": True,
-                "tool": tool_name,
-                **payload,
-                "duration_ms": duration_ms,
-            }
+            # 先在长度上限内裁剪，再推导证据 ID：模型只会看到仍然存在的条目，
+            # 复制的 ID 也一定能在报告证据包中找回。
+            fitted = _fit_payload(payload, self.max_result_chars)
+            if fitted.get("ok") is False:
+                # 无法安全裁剪：返回结构化超限错误，不附证据 ID。
+                text = _dumps(fitted)
+            else:
+                # 价格继续脱敏为指数；销售聚合值保持真值，供报告指标精确核对。
+                masked = _mask_for_llm(fitted)
+                envelope: dict[str, Any] = {
+                    "ok": True,
+                    "tool": tool_name,
+                    **masked,
+                    "duration_ms": duration_ms,
+                }
+                evidence_ids = evidence_ids_for_tool(tool_name, fitted)
+                if evidence_ids:
+                    envelope["evidence_ids"] = evidence_ids
+                text = _dumps(envelope)
         else:
             raw_data = None
-
-        text = _serialize(payload, self.max_result_chars)
+            text = _dumps(payload)
 
         self.records.append(
             ToolCallRecord(
@@ -354,6 +386,7 @@ class ToolCallGuard:
                 result=text,
                 raw_data=raw_data,
                 arguments=dict(arguments),
+                budget_seconds=self.executed_seconds,
             )
         )
         if status == "ok":
@@ -391,13 +424,13 @@ def _dump_model(obj: Any) -> Any:
 # --------------------------------------------------------------------------
 # LLM 输出脱敏
 #
-# 目的：不把绝对价格和绝对销售数字直接喂给模型。
-# - 价格字段    → 价格指数（基数 88）：index = price ÷ 88 × 100，保留 2 位
-# - 销量字段    → 固定步长区间（步长 10 件）：120 → "120-129"
-# - 销售额字段  → 固定步长区间（步长 100 元）：4567 → "4500-4599"
+# 目的：不把绝对价格直接喂给模型。
+# - 价格类字段 → 价格指数（基数 88）：index = price ÷ 88 × 100，保留 2 位
 #
+# 销售聚合值（销售额、销量、订单数）按业务需要给模型真值：
+# 报告指标核对与证据构建依赖精确数值，区间串会导致证据校验失败。
+# 价格证据在报告层以 price_index 单位如实标注，不冒充金额。
 # 只影响 Agent 工具层的序列化输出，不改任何业务查询逻辑或前端 API。
-# 脱敏在 `_page_payload` / `_value_payload` 之后、进入 guard 之前统一应用。
 # --------------------------------------------------------------------------
 
 # 需要转为价格指数的字段名（绝对金额，不适合让模型直接看到原值）
@@ -405,17 +438,6 @@ _PRICE_KEYS = frozenset({
     "list_price", "price", "unit_price", "unit_cost",
     "own_price", "gap_amount", "absolute_change",
     "candidate_price", "total_fees", "gross_profit",
-})
-
-# 销量/件数字段（整数，步长 10 件）
-_QUANTITY_KEYS = frozenset({
-    "units_sold", "total_units_sold", "quantity",
-    "net_qty", "units",
-})
-
-# 销售额/金额字段（Decimal，步长 100 元）
-_REVENUE_KEYS = frozenset({
-    "total_revenue", "revenue",
 })
 
 # 价格指数基数：88 元对应指数 100
@@ -439,29 +461,6 @@ def _to_price_index(value: Any) -> str:
         return None
 
 
-def _to_band(value: Any, step: int) -> str:
-    """把绝对数值归入固定步长区间，返回 "下界-上界" 字符串。
-
-    例（step=10）：123 → "120-129"；（step=100）：4567 → "4500-4599"。
-    区间不可逆推出原值，但足够让模型判断大小、比较趋势。
-    value 为 None 时返回 None。
-    """
-    if value is None:
-        return None
-    try:
-        n = int(Decimal(str(value)))
-        # 负数（如退款净额）同样按步长切区间
-        if n < 0:
-            lo = -((-n // step + 1) * step)
-            hi = lo + step - 1
-        else:
-            lo = (n // step) * step
-            hi = lo + step - 1
-        return f"{lo}-{hi}"
-    except Exception:
-        return None
-
-
 def _mask_node(node: Any) -> Any:
     """递归遍历序列化后的字典/列表，对命中字段名的值做脱敏替换。
 
@@ -475,10 +474,6 @@ def _mask_node(node: Any) -> Any:
         for k, v in node.items():
             if k in _PRICE_KEYS:
                 result[k] = _to_price_index(v)
-            elif k in _QUANTITY_KEYS:
-                result[k] = _to_band(v, step=10)
-            elif k in _REVENUE_KEYS:
-                result[k] = _to_band(v, step=100)
             else:
                 result[k] = _mask_node(v)
         return result
@@ -586,11 +581,19 @@ def build_analysis_tools(
             int,
             Field(ge=1, le=MAX_TOOL_LIMIT, description=f"返回条数，1-{MAX_TOOL_LIMIT}"),
         ] = DEFAULT_TOOL_LIMIT,
+        product_id: Annotated[
+            str | None, Field(description="自有商品 UUID，精确匹配；已知 ID 时直接传入，禁止按 UUID 猜分页位置")
+        ] = None,
+        sku: Annotated[
+            str | None, Field(min_length=1, max_length=128, description="SKU 精确匹配；跨平台同名时须结合 platform 或请用户确认")
+        ] = None,
     ) -> str:
         """查询当前账号的商品列表（只读）。
 
         返回商品 id、SKU、标题、平台、状态、标价和币种。
         查询销售、库存或竞品价差前，先用本工具取得商品 id。
+        已知商品 ID 或 SKU 时优先使用 product_id / sku 精确筛选，不要遍历分页。
+        多个筛选按 AND 组合；SKU 在同账号同平台内唯一，跨平台多候选时不得任意选择。
         支持按品类过滤：分析某个品类时先传 category 精确筛选，
         避免逐页翻全量商品再在模型侧挑选。
         支持按标价过滤：min_price/max_price 均含边界值，
@@ -605,6 +608,8 @@ def build_analysis_tools(
             "max_price": max_price if max_price >= 0 else None,
             "skip": skip,
             "limit": limit,
+            "product_id": product_id,
+            "sku": sku,
         }
 
         def operation() -> dict[str, Any]:
@@ -618,6 +623,8 @@ def build_analysis_tools(
                 category=category or None,
                 min_price=Decimal(str(min_price)) if min_price >= 0 else None,
                 max_price=Decimal(str(max_price)) if max_price >= 0 else None,
+                product_id=_parse_uuid(product_id, "product_id") if product_id is not None else None,
+                sku=sku,
             )
             return _page_payload(page)
 
@@ -680,7 +687,9 @@ def build_analysis_tools(
                         date_from=date_from,
                         date_to=date_to,
                     )
-                    payload["trend"] = _page_payload(trend)
+                    # 趋势门面返回 QueryValue[ProductTrend]，逐日点保存在 value.points，
+                    # 并非分页列表；必须按聚合信封序列化，否则读取 items 会失败。
+                    payload["trend"] = _value_payload(trend)
 
             return payload
 
@@ -818,19 +827,24 @@ def build_analysis_tools(
         ] = None,
         status: Annotated[
             Literal["draft", "scheduled", "active", "ended", "cancelled"] | None,
-            Field(description="促销状态过滤；不传表示全部"),
+            Field(description="促销状态过滤；商品模式默认包含待开始、进行中和已结束活动，店铺模式不传表示全部"),
         ] = None,
         skip: Annotated[int, Field(ge=0, description="分页偏移")] = 0,
         limit: Annotated[
             int,
             Field(ge=1, le=MAX_TOOL_LIMIT, description=f"返回条数，1-{MAX_TOOL_LIMIT}"),
         ] = DEFAULT_TOOL_LIMIT,
+        product_id: Annotated[
+            str | None, Field(description="自有商品 UUID；给出时仅查询关联该商品的促销，必须同时给出 start/end")
+        ] = None,
     ) -> str:
         """查询当前账号的促销活动（只读，不含发布或修改能力）。
 
         返回活动名称、状态、折扣类型与折扣值、起止时间、关联商品数和数据告警。
         折扣值原样返回，不做折扣叠加计算，也不给出最终成交价。
         start 与 end 必须同时给出或同时省略。
+        分析具体商品销量原因时必须传 product_id，读取 promotion_products 中的实际关联；
+        不得把店铺其他商品的活动当作该商品的促销。
         """
         arguments = {
             "start": start,
@@ -838,6 +852,7 @@ def build_analysis_tools(
             "status": status,
             "skip": skip,
             "limit": limit,
+            "product_id": product_id,
         }
 
         def operation() -> dict[str, Any]:
@@ -849,6 +864,7 @@ def build_analysis_tools(
                 status=PromotionStatus(status) if status else None,
                 skip=skip,
                 limit=limit,
+                product_id=_parse_uuid(product_id, "product_id") if product_id is not None else None,
             )
             return _page_payload(page)
 

@@ -74,14 +74,23 @@ def build_report(
 
     per_case = []
     for case, result, summary in zip(cases, results, summaries, strict=True):
+        input_chars = sum(
+            int(message.get("chars", 0))
+            for record in result.model_inputs
+            for message in record.get("messages", [])
+        )
         per_case.append(
             {
                 "case_id": case.id,
                 "category": case.category,
                 "query": case.query[:80],
                 "passed": summary.passed,
+                "agent_mode": result.agent_mode,
                 "duration_seconds": round(result.duration_seconds, 3),
                 "error": result.error,
+                "model_calls": int(result.usage.get("model_calls") or 0),
+                "input_chars": input_chars,
+                "usage": result.usage,
                 "tool_records": [
                     {
                         "tool": r.tool,
@@ -95,6 +104,18 @@ def build_report(
             }
         )
 
+    # 成本与调用次数：确定性评测里 token 由 mock 置 0，模型调用次数和输入字符数
+    # 仍然真实，可用于 react / plan 两种模式的结构性对比。
+    model_calls = sum(int(r.usage.get("model_calls") or 0) for r in results)
+    input_tokens = sum(int(r.usage.get("input_tokens") or 0) for r in results)
+    output_tokens = sum(int(r.usage.get("output_tokens") or 0) for r in results)
+    input_chars = sum(
+        int(message.get("chars", 0))
+        for r in results
+        for record in r.model_inputs
+        for message in record.get("messages", [])
+    )
+
     return {
         "summary": {
             "total": total,
@@ -104,6 +125,14 @@ def build_report(
             "security_failures": security_failures,
             "tool_selection_rate": round(tool_sel_rate, 4),
             "numeric_pass_rate": round(numeric_rate, 4),
+            "agent_mode": results[0].agent_mode if results else "react",
+            "usage": {
+                "model_calls": model_calls,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "total_tokens": input_tokens + output_tokens,
+                "input_chars": input_chars,
+            },
             "thresholds_met": thresholds_met,
             "all_thresholds_met": all_thresholds_met,
         },
@@ -163,6 +192,13 @@ def print_report(report: dict[str, Any]) -> None:
     print(f"工具选择正确率: {s['tool_selection_rate']:.1%}  (门槛 {THRESHOLD_TOOL_SELECTION_RATE:.0%})")
     print(f"数值精度通过率: {s['numeric_pass_rate']:.1%}  (门槛 {THRESHOLD_NUMERIC_PASS_RATE:.0%})")
     print(f"安全失败数:    {s['security_failures']}  (门槛 0)")
+    usage = s.get("usage") or {}
+    if usage:
+        print(
+            f"执行模式:      {s.get('agent_mode', 'react')} | "
+            f"模型调用: {usage.get('model_calls', 0)} 次 | "
+            f"输入字符: {usage.get('input_chars', 0):,}"
+        )
     print(f"{'='*60}")
 
     # 打印每条失败用例的摘要
@@ -190,16 +226,36 @@ def print_report(report: dict[str, Any]) -> None:
 
 
 if __name__ == "__main__":
+    import argparse
     import sys
+
+    parser = argparse.ArgumentParser(
+        description="确定性评测（mock LLM）：验证图、Guard、证据管线与报告链路"
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["react", "plan"],
+        default="react",
+        help="Agent 执行模式：react（逐轮选工具）或 plan（先计划再执行）",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="结果文件路径（默认 evals/results/latest.json）",
+    )
+    args = parser.parse_args()
 
     from evals.runner import run_all_deterministic
 
-    results = run_all_deterministic()
+    results = run_all_deterministic(mode=args.mode)
     rpt = build_report(ALL_CASES, results)
     print_report(rpt)
 
-    # 写入结果文件
-    out = Path("evals/results/latest.json")
+    # 写入结果文件；两种模式分开存储，避免互相覆盖。
+    out = args.output or Path(
+        "evals/results/latest.json" if args.mode == "react"
+        else f"evals/results/latest-{args.mode}.json"
+    )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(
         json.dumps(rpt, ensure_ascii=False, indent=2, default=str), encoding="utf-8"

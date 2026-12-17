@@ -73,12 +73,23 @@ def get_products(
     category: str | None = None,
     min_price: Decimal | None = None,
     max_price: Decimal | None = None,
+    product_id: uuid.UUID | None = None,
+    sku: str | None = None,
 ) -> tuple[list[Product], int]:
     if limit > MAX_PAGE_LIMIT:
         limit = MAX_PAGE_LIMIT
 
     stmt = select(Product).where(Product.owner_id == owner_id)
     count_stmt = select(func.count()).select_from(Product).where(Product.owner_id == owner_id)
+
+    # 精确定位在数据库侧完成，列表和计数使用同一筛选；owner 条件始终保留。
+    if product_id is not None:
+        stmt = stmt.where(Product.id == product_id)
+        count_stmt = count_stmt.where(Product.id == product_id)
+
+    if sku is not None:
+        stmt = stmt.where(Product.sku == sku)
+        count_stmt = count_stmt.where(Product.sku == sku)
 
     if status is not None:
         stmt = stmt.where(Product.status == status)

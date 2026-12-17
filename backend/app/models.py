@@ -492,6 +492,7 @@ class AnalysisAgentAskResponse(SQLModel):
     """经营分析 Agent 非流式响应：结论、证据引用与工具调用摘要。"""
 
     answer: str
+    report: dict | None = None
     tool_calls: list[dict] = Field(default_factory=list)
 
 

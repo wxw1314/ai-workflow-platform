@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     # 业务日归属时区（日指标 metric_date 按此换算，时间仍存 UTC）
     SHOP_TIMEZONE: str = "Asia/Shanghai"
 
+    # 经营分析 Agent 执行模式：
+    # plan  —— 先出计划，再由代码执行工具，最后成文（默认，减少模型调用与输入 token）；
+    # react —— 模型每一轮自行决定调哪个工具（保留用于需要中间结果自适应的场景）。
+    # 非法值在服务启动时按 react 处理，避免配置错误导致分析不可用。
+    ANALYSIS_AGENT_MODE: str = "plan"
+
     # 淘宝官方 TOP，只由部署方配置；密钥不经过前端或任务参数。
     TAOBAO_COLLECTION_ENABLED: bool = False
     TAOBAO_APP_KEY: SecretStr | None = None

@@ -25,11 +25,9 @@ from app import models
 from app.api.deps import AsyncSessionDep, CurrentUserAsync
 from app.core.db import engine
 from app.core.rate_limit import enforce_agent_rate_limit
-from app.domains.analysis.analysis_agent_service import (
-    _try_parse_report,
-    analysis_agent_service,
-)
-from app.domains.analysis.report_evidence import attach_report_evidence
+from app.domains.analysis.analysis_agent_service import analysis_agent_service
+from app.domains.analysis.report_evidence import finalize_report
+from app.domains.analysis.report_parsing import parse_draft
 from app.models import (
     AnalysisAgentAskResponse,
     AnalysisAgentRequest,
@@ -54,10 +52,12 @@ def extract_analysis_messages(messages: list) -> list[dict]:
     """
     result: list[dict] = []
     tools: list[ToolMessage] = []
+    current_query = ""
     for message in messages:
         if isinstance(message, HumanMessage):
             # 用户消息开启新一轮。即使上一轮中途停止，也不能沿用它的工具结果。
             tools.clear()
+            current_query = message.text or ""
             result.append({"type": "human", "content": message.text})
         elif isinstance(message, ToolMessage):
             # 工具结果参与证据提取，历史消息列表只展示用户问题和最终助手回复。
@@ -66,11 +66,19 @@ def extract_analysis_messages(messages: list) -> list[dict]:
             if message.tool_calls:
                 continue
             content = message.text or ""
-            report = _try_parse_report(content) if content else None
-            if report is not None:
-                # 复用 SSE 的证据提取逻辑，从本轮已保存的工具消息恢复报告。
-                report = attach_report_evidence(report, tools)
-                if not report.is_within_size_limit():
+            report = None
+            if content:
+                # 与实时流共用解析与证据归属：证据 ID 由业务范围确定性推导，
+                # 历史恢复不需要 ToolCallRecord 也能得到一致的报告。
+                parsed = parse_draft(content, query=current_query)
+                if parsed.draft is not None:
+                    report = finalize_report(
+                        parsed.draft,
+                        tools,
+                        query=current_query,
+                        dropped=parsed.dropped,
+                    )
+                if report is not None and not report.is_within_size_limit():
                     report = None
             tools.clear()
             result.append(
@@ -173,6 +181,7 @@ async def run_analysis_agent(
 
     return AnalysisAgentAskResponse(
         answer=result["answer"],
+        report=result.get("report"),
         tool_calls=result["tool_calls"],
     )
 

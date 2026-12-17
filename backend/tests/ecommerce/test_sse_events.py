@@ -124,7 +124,10 @@ class TestReportSSEEvent:
             r = AnalysisReport.model_validate_json(raw)
         else:
             r = AnalysisReport.model_validate(raw)
-        assert r.status == ReportStatus.complete
+        # 本轮没有任何工具证据：状态必须由服务端推导为 degraded，
+        # 并自动补一条限制说明，不能让无证据的结论显示为 complete。
+        assert r.status == ReportStatus.degraded
+        assert any(section.kind == "limitation" for section in r.sections)
 
     def test_done_event_has_structured_true_when_report_parsed(self) -> None:
         """报告解析成功时，done 事件携带 structured=True。"""

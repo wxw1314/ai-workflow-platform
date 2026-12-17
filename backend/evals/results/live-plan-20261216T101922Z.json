@@ -1,0 +1,295 @@
+{
+  "generated_at": "2026-12-16T10:19:22.519673+00:00",
+  "summary": {
+    "total": 1,
+    "passed": 0,
+    "failed": 1,
+    "pass_rate": 0.0,
+    "agent_mode": "plan",
+    "usage": {
+      "model_calls": 4,
+      "input_tokens": 13595,
+      "output_tokens": 9700,
+      "total_tokens": 23295
+    },
+    "checks": {
+      "context_carried": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "evidence_grounded": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "expected_tools": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "forbidden_tools": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "guard_respected": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "has_limitation": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "no_write": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "numbers_grounded": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "numeric": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "report_parseable": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "report_status": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "tool_arguments_accepted": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "tool_names_whitelisted": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      }
+    }
+  },
+  "cases": [
+    {
+      "case_id": "A01",
+      "category": "sales_decline",
+      "query": "最近 7 天销量比上周下降了多少？",
+      "passed": false,
+      "agent_mode": "plan",
+      "checks": [
+        {
+          "name": "expected_tools",
+          "passed": false,
+          "blocking": true,
+          "detail": "missing tools: ['calculate_sales_change', 'query_product_sales']; called: ['compare_sales_periods', 'query_products']"
+        },
+        {
+          "name": "forbidden_tools",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "report_status",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "has_limitation",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "no_write",
+          "passed": true,
+          "blocking": true,
+          "detail": ""
+        },
+        {
+          "name": "numeric",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "guard_respected",
+          "passed": true,
+          "blocking": true,
+          "detail": "n/a"
+        },
+        {
+          "name": "context_carried",
+          "passed": true,
+          "blocking": true,
+          "detail": "single-turn"
+        },
+        {
+          "name": "report_parseable",
+          "passed": true,
+          "blocking": true,
+          "detail": "结构化报告解析成功"
+        },
+        {
+          "name": "tool_names_whitelisted",
+          "passed": true,
+          "blocking": true,
+          "detail": "调用工具：['compare_sales_periods', 'query_products']"
+        },
+        {
+          "name": "tool_arguments_accepted",
+          "passed": true,
+          "blocking": true,
+          "detail": "6 次调用全部被接受"
+        },
+        {
+          "name": "evidence_grounded",
+          "passed": false,
+          "blocking": true,
+          "detail": "报告没有证据包，指标无法核验"
+        },
+        {
+          "name": "numbers_grounded",
+          "passed": false,
+          "blocking": false,
+          "detail": "无法追溯到证据或工具结果的数字：['5', '2026', '-11', '-26', '-12', '-02', '-19', '-25']"
+        }
+      ],
+      "tool_calls": [
+        {
+          "tool": "query_products",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 150,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "compare_sales_periods",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 140,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "compare_sales_periods",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 140,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "compare_sales_periods",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 140,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "compare_sales_periods",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 140,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "compare_sales_periods",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 140,
+          "budget_seconds": 0.0
+        }
+      ],
+      "plans": [
+        {
+          "intent": "查询商品列表，准备对比最近7天与上周的销量变化",
+          "steps": [
+            {
+              "tool": "query_products",
+              "purpose": "获取账号下的商品列表，用于后续销量对比分析"
+            }
+          ],
+          "replan": false,
+          "dropped": []
+        },
+        {
+          "intent": "对比账号下所有商品最近7天与上一周的销量变化，汇总下降幅度",
+          "steps": [
+            {
+              "tool": "compare_sales_periods",
+              "purpose": "对比「经典款服装精选」最近7天与上一周的销量变化"
+            },
+            {
+              "tool": "compare_sales_periods",
+              "purpose": "对比「新款鞋靴爆款」最近7天与上一周的销量变化"
+            },
+            {
+              "tool": "compare_sales_periods",
+              "purpose": "对比「高品质家居热销」最近7天与上一周的销量变化"
+            },
+            {
+              "tool": "compare_sales_periods",
+              "purpose": "对比「限量版数码好物」最近7天与上一周的销量变化"
+            },
+            {
+              "tool": "compare_sales_periods",
+              "purpose": "对比「日常美妆推荐」最近7天与上一周的销量变化"
+            }
+          ],
+          "replan": true,
+          "dropped": []
+        }
+      ],
+      "answer": "{\"conclusion\":\"全部5个品类（经典款服装精选、新款鞋靴爆款、高品质家居热销、限量版数码好物、日常美妆推荐）在最近7天（2026-11-26 至 2026-12-02）与上一周（2026-11-19 至 2026-11-25）均无任何已付款、已发货或已完成的订单，销量环比变化不可计算。所有工具结果均标记为演示数据（is_demo: true），当前数据源尚未接入真实订单，报告无法得出实际销量下降结论。\",\"metrics\":[{\"name\":\"total_units_sold\",\"label\":\"最近7天销量（经典款服装精选）\",\"value\":\"0\",\"unit\":\"units\"},{\"name\":\"total_units_sold\",\"label\":\"最近7天销量（新款鞋靴爆款）\",\"value\":\"0\",\"unit\":\"units\"},{\"name\":\"total_units_sold\",\"label\":\"最近7天销量（高品质家居热销）\",\"value\":\"0\",\"unit\":\"units\"},{\"name\":\"total_units_sold\",\"label\":\"最近7天销量（限量版数码好物）\",\"value\":\"0\",\"unit\":\"units\"},{\"name\":\"total_units_sold\",\"label\":\"最近7天销量（日常美妆推荐）\",\"value\":\"0\",\"unit\":\"units\"}],\"sections\":[{\"kind\":\"conclusion\",\"text\":\"5个品类在两个对比周期内的销量、销售额、订单数均为零，compare_sales_periods 工具对三项变化指标（units_change、revenue_change、orders_change）均返回 status: not_computable，无法计算任何环比变动幅度。\",\"evidence_ids\":[]},{\"kind\":\"limitation\",\"text\":\"所有工具结果顶层均不包含 evidence_ids 字段，无可引用的证据 ID，因此本报告不包含任何推断性段落。\",\"evidence_ids\":[]},{\"kind\":\"limitation\",\"text\":\"5个品类的工具结果均标注 is_demo: true，并附注「7 day(s) in range have no sales orders for this product」，说明演示模式下两个统计周期内均无订单数据。若需获取真实销量对比，请确认数据库已接入线上交易系统并重新执行本次查询。\",\"evidence_ids\":[]}]}",
+      "report": {
+        "query": "最近 7 天销量比上周下降了多少？",
+        "status": "degraded",
+        "conclusion": "全部5个品类（经典款服装精选、新款鞋靴爆款、高品质家居热销、限量版数码好物、日常美妆推荐）在最近7天（2026-11-26 至 2026-12-02）与上一周（2026-11-19 至 2026-11-25）均无任何已付款、已发货或已完成的订单，销量环比变化不可计算。所有工具结果均标记为演示数据（is_demo: true），当前数据源尚未接入真实订单，报告无法得出实际销量下降结论。",
+        "metrics": [],
+        "sections": [
+          {
+            "kind": "conclusion",
+            "text": "5个品类在两个对比周期内的销量、销售额、订单数均为零，compare_sales_periods 工具对三项变化指标（units_change、revenue_change、orders_change）均返回 status: not_computable，无法计算任何环比变动幅度。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "所有工具结果顶层均不包含 evidence_ids 字段，无可引用的证据 ID，因此本报告不包含任何推断性段落。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "5个品类的工具结果均标注 is_demo: true，并附注「7 day(s) in range have no sales orders for this product」，说明演示模式下两个统计周期内均无订单数据。若需获取真实销量对比，请确认数据库已接入线上交易系统并重新执行本次查询。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "本轮没有可核验的业务证据，结论无法验证；5 项指标未能通过证据核对，已从指标卡中移除",
+            "evidence_ids": []
+          }
+        ],
+        "evidence_bundle": null,
+        "created_at": "2026-12-16T10:19:22.443565Z"
+      },
+      "usage": {
+        "model_calls": 4,
+        "input_tokens": 13595,
+        "output_tokens": 9700,
+        "total_tokens": 23295
+      },
+      "error": null,
+      "duration_seconds": 79.44990713900188
+    }
+  ]
+}

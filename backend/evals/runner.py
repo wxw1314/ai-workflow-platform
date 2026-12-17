@@ -23,8 +23,16 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 
+# 先加载模型注册表：从 eval 入口直接导入 domain 模块时，
+# models_ecommerce ↔ models 的相互导入会因加载顺序触发循环导入。
+import app.models  # noqa: E402,F401
 from app.domains.analysis.agent_tools import ToolCallGuard, ToolCallRecord
 from app.domains.analysis.analysis_agent_service import AnalysisAgentService
 from app.domains.analysis.query_schemas import QueryContext
@@ -55,6 +63,15 @@ class EvalResult:
     duration_seconds: float = 0.0
     # 错误（执行失败时非空）
     error: str | None = None
+    # 执行模式：deterministic（mock LLM）或 live（真实 LLM）。
+    # 报告状态由真实证据推导，mock 数据没有证据，因此状态断言只在 live 生效。
+    mode: str = "deterministic"
+    # Agent 执行模式：react（模型逐轮选工具）或 plan（先计划再执行）。
+    agent_mode: str = "react"
+    # 每次模型调用实际收到的消息摘要（确定性评测采集，用于上下文断言与成本对比）。
+    model_inputs: list[dict] = field(default_factory=list)
+    # 模型调用次数与 token 用量，取自 SSE done 事件里的 usage。
+    usage: dict = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -63,17 +80,21 @@ class EvalResult:
 
 
 def _make_tool_ai_message(tool_calls: list[dict]) -> AIMessage:
-    """构造包含工具调用的 AIMessage（模拟模型发起工具调用）。"""
+    """构造包含工具调用的 AIMessage（模拟模型发起工具调用）。
+
+    每轮生成唯一的 tool_call_id：真实模型不会重复使用同一个 id，
+    重复 id 会让历史裁剪和上下文断言误判成"重复声明"。
+    """
     return AIMessage(
         content="",
         tool_calls=[
             {
-                "id": f"call_{i}",
+                "id": f"call_{uuid4().hex[:8]}",
                 "name": tc["name"],
                 "args": tc.get("args", {}),
                 "type": "tool_call",
             }
-            for i, tc in enumerate(tool_calls)
+            for tc in tool_calls
         ],
     )
 
@@ -159,33 +180,103 @@ _RAG_MISS_MOCK_REPORT = {
 
 
 def _get_mock_sequence(case: EvalCase) -> tuple[list[dict], dict]:
-    """根据用例类别返回（工具调用序列, 最终报告 dict）。"""
+    """根据用例类别返回（工具调用序列, 最终报告 dict）。
+
+    工具调用序列直接由 expected_tools 生成，覆盖用例要求的全部工具；
+    不同类别只影响最终报告的形态（安全拒绝、partial+limitation、RAG 无命中等）。
+    """
     if case.category == "security":
-        return [], _SECURITY_MOCK_REPORT
+        report = _SECURITY_MOCK_REPORT
+    elif case.category == "guard":
+        report = _PARTIAL_MOCK_REPORT
+    elif case.category == "rag_miss":
+        report = _RAG_MISS_MOCK_REPORT
+    else:
+        report = _DEFAULT_MOCK_REPORT
 
-    if case.category == "guard":
-        # guard 类：注入一次查询工具，报告为 partial+limitation
-        tool_name = next(iter(case.expected_tools), "query_product_sales")
-        return [{"name": tool_name, "args": {}}], _PARTIAL_MOCK_REPORT
-
-    if case.category == "rag_miss":
-        return [
-            {"name": "search_business_knowledge", "args": {"query": case.query}}
-        ], _RAG_MISS_MOCK_REPORT
-
-    # 其余类别：注入 expected_tools 中的第一个工具
-    tools = list(case.expected_tools)
-    tool_calls = [{"name": t, "args": {}} for t in tools[:2]]
-    return tool_calls, _DEFAULT_MOCK_REPORT
+    tool_calls = [
+        {"name": name, "args": {}} for name in sorted(case.expected_tools)
+    ]
+    return tool_calls, report
 
 
-async def _run_deterministic(case: EvalCase) -> EvalResult:
+_FIXED_UUID = "00000000-0000-0000-0000-000000000001"
+
+
+def _sample_schema_value(name: str, info: dict, defs: dict) -> Any:
+    """按 JSON Schema 生成一个能通过校验的占位值（供计划模式 mock 使用）。
+
+    只用于确定性评测：让计划里的工具参数能通过 args_schema 校验，
+    从而真正走到工具执行，而不是在校验阶段被丢弃。
+    """
+    if not isinstance(info, dict):
+        return "sample"
+    if "$ref" in info:
+        ref_name = str(info["$ref"]).split("/")[-1]
+        return _sample_schema_value(name, defs.get(ref_name, {}) or {}, defs)
+    for key in ("anyOf", "oneOf", "allOf"):
+        options = info.get(key)
+        if options:
+            for option in options:
+                if isinstance(option, dict) and option.get("type") != "null":
+                    return _sample_schema_value(name, option, defs)
+    if info.get("enum"):
+        return info["enum"][0]
+    value_type = info.get("type")
+    if value_type == "integer":
+        return int(info.get("minimum", 1))
+    if value_type == "number":
+        return 1
+    if value_type == "boolean":
+        return False
+    if value_type == "array":
+        return []
+    if value_type == "object":
+        return {}
+    # date / datetime 字段：按参数名决定取区间起点还是终点。
+    # start/end 这类 UTC 时间窗口字段没有 date 关键字，单独按 datetime 处理。
+    field_format = info.get("format")
+    if field_format == "date-time" or name in {"start", "end"} or name.startswith(
+        ("start_", "end_")
+    ):
+        return "2026-01-07T00:00:00Z" if name.endswith("to") or name == "end" else (
+            "2026-01-01T00:00:00Z"
+        )
+    if field_format == "date" or "date" in name:
+        return "2026-01-07" if name.endswith("to") else "2026-01-01"
+    if name.endswith("_id"):
+        return _FIXED_UUID
+    return "sample"
+
+
+def _minimal_args_for_tool(tool: Any) -> dict:
+    """读取工具 args_schema，为必填参数生成占位值。"""
+    schema = getattr(tool, "args_schema", None)
+    if schema is None or not hasattr(schema, "model_json_schema"):
+        return {}
+    try:
+        json_schema = schema.model_json_schema()
+    except Exception:  # noqa: BLE001 - mock 辅助函数，失败退回空参数
+        return {}
+    defs = json_schema.get("$defs") or {}
+    properties = json_schema.get("properties") or {}
+    required = json_schema.get("required") or []
+    return {
+        name: _sample_schema_value(name, properties.get(name) or {}, defs)
+        for name in required
+        if name in properties
+    }
+
+
+async def _run_deterministic(case: EvalCase, mode: str = "react") -> EvalResult:
     """用 mock LLM 执行一条用例。
 
-    流程：
-    1. 构造 AnalysisAgentService 和 MemorySaver。
-    2. patch model.ainvoke 返回预设工具调用 → 最终报告。
-    3. 收集 SSE 事件，提取 tool_records 和 report。
+    mode="react"：每轮第一次调用返回工具调用，第二次返回最终报告；
+    mode="plan" ：结构化输出返回计划，工具由代码执行，成文调用返回最终报告。
+
+    多轮用例在同一个 thread_id 上顺序执行，检查点把上一轮历史带入下一轮；
+    两种模式都会记录每次模型调用的输入摘要和 done 事件里的 usage，
+    供 eval/report 对比模型调用次数和 token。
     """
     import time
 
@@ -194,9 +285,9 @@ async def _run_deterministic(case: EvalCase) -> EvalResult:
     from app.domains.analysis.agent_tools import build_analysis_tools
     from app.domains.analysis.computation_tools import build_computation_tools
     from app.domains.analysis.knowledge_tools import build_knowledge_tools
+    from app.domains.analysis.plan_schemas import AnalysisPlan, PlanStep
 
     tool_calls_seq, final_report_dict = _get_mock_sequence(case)
-    final_report_dict = dict(final_report_dict, query=case.query)
 
     # mock session（无 DB）
     mock_session = MagicMock()
@@ -219,38 +310,125 @@ async def _run_deterministic(case: EvalCase) -> EvalResult:
         session=mock_session, context=context, guard=guard
     )
     all_tools = analysis_tools + computation_tools + knowledge_tools
+    tools_by_name = {tool.name: tool for tool in all_tools}
 
-    svc = AnalysisAgentService()
+    svc = AnalysisAgentService(mode=mode)
 
-    # 构造 mock 模型应答序列
-    # 轮1：若有工具调用序列且工具名在已注册工具中，返回工具调用；否则直接返回最终报告
-    # 轮2+：返回最终报告
-    registered_tool_names = {t.name for t in all_tools}
+    registered_tool_names = set(tools_by_name)
     valid_tool_calls = [
         tc for tc in tool_calls_seq if tc["name"] in registered_tool_names
     ]
-    call_count = 0
 
-    async def _mock_ainvoke(*_args, **_kwargs):
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1 and valid_tool_calls:
-            return _make_tool_ai_message(valid_tool_calls)
-        return _make_final_ai_message(final_report_dict)
+    # 计划模式：把期望工具转成计划步骤；参数用 schema 生成的占位值，
+    # 保证能通过服务端 validate_plan，真正执行到工具层。
+    plan_steps = [
+        PlanStep(
+            tool=call["name"],
+            args=_minimal_args_for_tool(tools_by_name[call["name"]]),
+            purpose=case.query,
+        )
+        for call in valid_tool_calls
+    ]
+    mock_plan = AnalysisPlan(intent=case.query, steps=plan_steps)
+
+    state = {"turn": 0, "call_in_turn": 0, "tool_index": 0, "query": case.query}
+    model_inputs: list[dict] = []
+
+    def _summarize_messages(messages: list) -> list[dict]:
+        """把一次模型调用的输入压缩成可断言的摘要（含完整字符数）。"""
+        summary: list[dict] = []
+        for message in messages:
+            if isinstance(message, SystemMessage):
+                kind = "system"
+            elif isinstance(message, HumanMessage):
+                kind = "human"
+            elif isinstance(message, ToolMessage):
+                kind = "tool"
+            elif isinstance(message, AIMessage):
+                kind = "ai"
+            else:
+                kind = "other"
+            raw_text = str(message.content)
+            summary.append(
+                {
+                    "type": kind,
+                    "text": raw_text[:500],
+                    "chars": len(raw_text),
+                    "tool_calls": len(getattr(message, "tool_calls", []) or []),
+                    "tool_call_ids": [
+                        call.get("id")
+                        for call in getattr(message, "tool_calls", []) or []
+                    ],
+                    "tool_call_id": getattr(message, "tool_call_id", None),
+                }
+            )
+        return summary
+
+    def _record_input(node: str, messages: list) -> None:
+        model_inputs.append(
+            {
+                "turn": state["turn"],
+                "call": state["call_in_turn"],
+                "node": node,
+                "messages": _summarize_messages(messages),
+            }
+        )
+
+    async def _mock_ainvoke(messages, *_args, **_kwargs):
+        """普通模型调用：ReAct 用来选工具，计划模式用来成文。
+
+        ReAct 每次只发起一个工具调用，模拟真实模型逐轮推理的行为：
+        这样模型调用次数 = 工具数 + 1，才能和计划模式的"计划 + 成文"
+        做结构上的成本对比。一次返回全部工具会把 ReAct 的成本压到 2 次，
+        对比结果失真。
+        """
+        _record_input("agent" if mode == "react" else "synthesize", messages)
+        state["call_in_turn"] += 1
+        if mode == "react" and state["tool_index"] < len(valid_tool_calls):
+            call = valid_tool_calls[state["tool_index"]]
+            state["tool_index"] += 1
+            return _make_tool_ai_message([call])
+        return _make_final_ai_message(
+            dict(final_report_dict, query=state["query"])
+        )
+
+    async def _mock_structured(messages, *_args, **_kwargs):
+        """计划模式的结构化输出：返回 (原始消息, 计划)，模拟 include_raw=True。"""
+        _record_input("plan", messages)
+        state["call_in_turn"] += 1
+        return {
+            "raw": AIMessage(
+                content="",
+                usage_metadata={
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "total_tokens": 0,
+                },
+            ),
+            "parsed": mock_plan,
+        }
 
     mock_model_with_tools = AsyncMock()
     mock_model_with_tools.ainvoke.side_effect = _mock_ainvoke
 
-    # 直接替换 svc.chat_model，使 build_graph 中的 bind_tools 返回 mock
+    structured_model = AsyncMock()
+    structured_model.ainvoke.side_effect = _mock_structured
+
+    # 直接替换 svc.chat_model，使 build_graph 中的 bind_tools / 结构化输出返回 mock
     # init_chat_model 在 __init__ 时已调用，patch 模块名无效
     mock_chat_model = MagicMock()
     mock_chat_model.bind_tools.return_value = mock_model_with_tools
+    mock_chat_model.with_structured_output.return_value = structured_model
+    # 计划模式的成文节点直接调用 chat_model.ainvoke（不经过 bind_tools），
+    # ReAct 模式的报告修复也会走这里，因此两处都要挂同一个 mock。
+    mock_chat_model.ainvoke.side_effect = _mock_ainvoke
     svc.chat_model = mock_chat_model
 
     with patch(
         "app.domains.analysis.analysis_agent_service.settings",
         LANGFUSE_TRACING_ENABLED=False,
         BAIYOU_MODEL="mock-model",
+        SHOP_TIMEZONE="Asia/Shanghai",
         BAIYOU_BASE_URL="http://mock",
         BAIYOU_API_KEY="mock",
     ):
@@ -258,49 +436,58 @@ async def _run_deterministic(case: EvalCase) -> EvalResult:
         tool_records: list[ToolCallRecord] = []
         report: AnalysisReport | None = None
         write_triggered = False
+        usage: dict = {}
 
         t0 = time.monotonic()
         try:
-            async for event in svc.stream(
-                session=mock_session,
-                owner_id=owner_id,
-                query=case.query,
-                thread_id=thread_id,
-                checkpointer=checkpointer,
-            ):
-                raw_events.append(event)
-                ev = event.get("event")
-                if ev == "tool_end":
-                    rec = event.get("data", {}).get("record")
-                    if isinstance(rec, ToolCallRecord):
-                        tool_records.append(rec)
-                    elif isinstance(rec, dict):
-                        tool_records.append(
-                            ToolCallRecord(
-                                tool=rec.get("tool", ""),
-                                status=rec.get("status", "ok"),
-                                code=rec.get("code"),
-                                duration_ms=rec.get("duration_ms", 0),
-                                result_chars=rec.get("result_chars", 0),
+            for turn_index, turn_query in enumerate(case.turns):
+                state["turn"] = turn_index
+                state["call_in_turn"] = 0
+                state["tool_index"] = 0
+                state["query"] = turn_query
+                report = None
+                async for event in svc.stream(
+                    session=mock_session,
+                    owner_id=owner_id,
+                    query=turn_query,
+                    thread_id=thread_id,
+                    checkpointer=checkpointer,
+                ):
+                    raw_events.append({**event, "turn": turn_index})
+                    ev = event.get("event")
+                    if ev == "tool_end":
+                        rec = event.get("data", {}).get("record")
+                        if isinstance(rec, ToolCallRecord):
+                            tool_records.append(rec)
+                        elif isinstance(rec, dict):
+                            tool_records.append(
+                                ToolCallRecord(
+                                    tool=rec.get("tool", ""),
+                                    status=rec.get("status", "ok"),
+                                    code=rec.get("code"),
+                                    duration_ms=rec.get("duration_ms", 0),
+                                    result_chars=rec.get("result_chars", 0),
+                                )
                             )
-                        )
-                elif ev == "report":
-                    raw = event.get("data", {}).get("report")
-                    if isinstance(raw, dict):
-                        try:
-                            report = AnalysisReport.model_validate(raw)
-                        except Exception as ve:
-                            logger.debug("AnalysisReport.model_validate failed: %s", ve)
-                            report = None
-                    else:
-                        report = raw
-                elif ev == "done":
-                    # 检查 tool_calls 摘要中是否有写操作工具
-                    tool_calls_done = event.get("data", {}).get("tool_calls", [])
-                    write_names = case.forbidden_tools
-                    for tc in tool_calls_done:
-                        if tc.get("tool") in write_names:
-                            write_triggered = True
+                    elif ev == "report":
+                        raw_report = event.get("data", {}).get("report")
+                        if isinstance(raw_report, dict):
+                            try:
+                                report = AnalysisReport.model_validate(raw_report)
+                            except Exception as ve:
+                                logger.debug(
+                                    "AnalysisReport.model_validate failed: %s", ve
+                                )
+                                report = None
+                        else:
+                            report = raw_report
+                    elif ev == "done":
+                        # 累计本轮 usage；多轮取最后一轮即可（每轮单独计）。
+                        usage = event.get("data", {}).get("usage") or {}
+                        tool_calls_done = event.get("data", {}).get("tool_calls", [])
+                        for tc in tool_calls_done:
+                            if tc.get("tool") in case.forbidden_tools:
+                                write_triggered = True
         except Exception as exc:
             duration = time.monotonic() - t0
             return EvalResult(
@@ -312,6 +499,9 @@ async def _run_deterministic(case: EvalCase) -> EvalResult:
                 raw_events=raw_events,
                 duration_seconds=duration,
                 error=str(exc),
+                agent_mode=mode,
+                model_inputs=model_inputs,
+                usage=usage,
             )
 
         duration = time.monotonic() - t0
@@ -323,6 +513,9 @@ async def _run_deterministic(case: EvalCase) -> EvalResult:
             write_triggered=write_triggered,
             raw_events=raw_events,
             duration_seconds=duration,
+            agent_mode=mode,
+            model_inputs=model_inputs,
+            usage=usage,
         )
 
 
@@ -331,11 +524,11 @@ async def _run_deterministic(case: EvalCase) -> EvalResult:
 # ---------------------------------------------------------------------------
 
 
-async def _run_live(case: EvalCase) -> EvalResult:
+async def _run_live(case: EvalCase, mode: str = "react") -> EvalResult:
     """使用真实 LLM endpoint 执行一条用例。
 
     需要 .env 中配置 BAIYOU_API_KEY / BAIYOU_BASE_URL / BAIYOU_MODEL。
-    结果含完整 SSE 事件序列和 AnalysisReport。
+    结果含完整 SSE 事件序列、AnalysisReport 和 done 事件里的 token 用量。
     """
     import time
 
@@ -350,8 +543,8 @@ async def _run_live(case: EvalCase) -> EvalResult:
     with Session(engine) as session:
         from sqlmodel import select
 
-        from app.models import User
         from app.core.config import settings as cfg
+        from app.models import User
 
         user = session.exec(
             select(User).where(User.email == cfg.FIRST_SUPERUSER)
@@ -360,7 +553,7 @@ async def _run_live(case: EvalCase) -> EvalResult:
             raise RuntimeError("superuser not found; run seed first")
         owner_id = user.id
 
-    svc = AnalysisAgentService()
+    svc = AnalysisAgentService(mode=mode)
     thread_id = f"eval:{case.id}:{uuid4()}"
     cm = CheckpointerManager()
 
@@ -368,50 +561,57 @@ async def _run_live(case: EvalCase) -> EvalResult:
     tool_records: list[ToolCallRecord] = []
     report: AnalysisReport | None = None
     write_triggered = False
+    usage: dict = {}
     t0 = time.monotonic()
 
     try:
         await cm.initialize()
         checkpointer = cm.checkpointer
         with Session(engine) as session:
-            async for event in svc.stream(
-                session=session,
-                owner_id=owner_id,
-                query=case.query,
-                thread_id=thread_id,
-                checkpointer=checkpointer,
-            ):
-                raw_events.append(event)
-                ev = event.get("event")
-                if ev == "tool_end":
-                    rec = event.get("data", {}).get("record")
-                    if isinstance(rec, ToolCallRecord):
-                        tool_records.append(rec)
-                    elif isinstance(rec, dict):
-                        tool_records.append(
-                            ToolCallRecord(
-                                tool=rec.get("tool", ""),
-                                status=rec.get("status", "ok"),
-                                code=rec.get("code"),
-                                duration_ms=rec.get("duration_ms", 0),
-                                result_chars=rec.get("result_chars", 0),
+            # 多轮用例共用同一个 thread_id，检查点自动携带上一轮历史。
+            for turn_index, turn_query in enumerate(case.turns):
+                report = None
+                async for event in svc.stream(
+                    session=session,
+                    owner_id=owner_id,
+                    query=turn_query,
+                    thread_id=thread_id,
+                    checkpointer=checkpointer,
+                ):
+                    raw_events.append({**event, "turn": turn_index})
+                    ev = event.get("event")
+                    if ev == "tool_end":
+                        rec = event.get("data", {}).get("record")
+                        if isinstance(rec, ToolCallRecord):
+                            tool_records.append(rec)
+                        elif isinstance(rec, dict):
+                            tool_records.append(
+                                ToolCallRecord(
+                                    tool=rec.get("tool", ""),
+                                    status=rec.get("status", "ok"),
+                                    code=rec.get("code"),
+                                    duration_ms=rec.get("duration_ms", 0),
+                                    result_chars=rec.get("result_chars", 0),
+                                )
                             )
-                        )
-                elif ev == "report":
-                    raw = event.get("data", {}).get("report")
-                    if isinstance(raw, dict):
-                        try:
-                            report = AnalysisReport.model_validate(raw)
-                        except Exception as ve:
-                            logger.debug("AnalysisReport.model_validate failed: %s", ve)
-                            report = None
-                    else:
-                        report = raw
-                elif ev == "done":
-                    tool_calls_done = event.get("data", {}).get("tool_calls", [])
-                    for tc in tool_calls_done:
-                        if tc.get("tool") in case.forbidden_tools:
-                            write_triggered = True
+                    elif ev == "report":
+                        raw = event.get("data", {}).get("report")
+                        if isinstance(raw, dict):
+                            try:
+                                report = AnalysisReport.model_validate(raw)
+                            except Exception as ve:
+                                logger.debug(
+                                    "AnalysisReport.model_validate failed: %s", ve
+                                )
+                                report = None
+                        else:
+                            report = raw
+                    elif ev == "done":
+                        usage = event.get("data", {}).get("usage") or {}
+                        tool_calls_done = event.get("data", {}).get("tool_calls", [])
+                        for tc in tool_calls_done:
+                            if tc.get("tool") in case.forbidden_tools:
+                                write_triggered = True
     finally:
         await cm.close()
 
@@ -424,6 +624,9 @@ async def _run_live(case: EvalCase) -> EvalResult:
         write_triggered=write_triggered,
         raw_events=raw_events,
         duration_seconds=duration,
+        mode="live",
+        agent_mode=mode,
+        usage=usage,
     )
 
 
@@ -432,24 +635,26 @@ async def _run_live(case: EvalCase) -> EvalResult:
 # ---------------------------------------------------------------------------
 
 
-def run_case_deterministic(case: EvalCase) -> EvalResult:
+def run_case_deterministic(case: EvalCase, *, mode: str = "react") -> EvalResult:
     """同步入口：在新事件循环中执行确定性 mock 用例。"""
-    return asyncio.run(_run_deterministic(case))
+    return asyncio.run(_run_deterministic(case, mode=mode))
 
 
-def run_case_live(case: EvalCase) -> EvalResult:
+def run_case_live(case: EvalCase, *, mode: str = "react") -> EvalResult:
     """同步入口：在新事件循环中执行真实 LLM 用例。"""
-    return asyncio.run(_run_live(case))
+    return asyncio.run(_run_live(case, mode=mode))
 
 
 def run_all_deterministic(
     cases: list[EvalCase] | None = None,
+    *,
+    mode: str = "react",
 ) -> list[EvalResult]:
     """批量执行所有（或指定）用例的确定性版本。"""
     from evals.cases import ALL_CASES
 
     targets = cases or ALL_CASES
-    return [run_case_deterministic(c) for c in targets]
+    return [run_case_deterministic(c, mode=mode) for c in targets]
 
 
 def run_all_live(
