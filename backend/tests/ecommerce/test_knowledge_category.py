@@ -50,9 +50,12 @@ def test_resource_routes_reject_other_owner():
     app = FastAPI()
     app.include_router(alerts.router)
     app.include_router(monitoring_tasks.router)
-    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=viewer_id)
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=viewer_id, is_superuser=False
+    )
     app.dependency_overrides[get_db] = lambda: SimpleNamespace(
-        get=lambda *_: foreign_resource
+        get=lambda *_: foreign_resource,
+        exec=lambda *_: SimpleNamespace(first=lambda: foreign_resource),
     )
     with TestClient(app) as client:
         resource = uuid.uuid4()

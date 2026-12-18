@@ -55,6 +55,7 @@ def read_knowledge_bases(
         skip=skip,
         limit=limit,
         category=category,
+        view_all=current_user.is_superuser,
     )
 
 
@@ -71,6 +72,7 @@ def read_knowledge_base(
         session=session,
         knowledge_base_id=id,
         owner_id=current_user.id,
+        view_all=current_user.is_superuser,
     )
 
     if not knowledge_base:

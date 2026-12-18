@@ -70,8 +70,14 @@ class CompetitorEvidenceSource(EvidenceModel):
     snapshot_id: UUID
 
 
+class PricingEvidenceSource(EvidenceModel):
+    """Cost and fee snapshot effective at query time. Evidence subject_id is the product."""
+
+    kind: Literal["pricing_cost"]
+
+
 type EvidenceSource = Annotated[
-    RagEvidenceSource | SalesEvidenceSource | CompetitorEvidenceSource,
+    RagEvidenceSource | SalesEvidenceSource | CompetitorEvidenceSource | PricingEvidenceSource,
     Field(discriminator="kind"),
 ]
 
@@ -129,7 +135,10 @@ class EvidenceItem(EvidenceModel):
                 field is not None for field in (self.value, self.unit, self.definition)
             ):
                 raise ValueError("metric fields require a metric name")
-            if isinstance(self.source, (SalesEvidenceSource, CompetitorEvidenceSource)):
+            if isinstance(
+                self.source,
+                (SalesEvidenceSource, CompetitorEvidenceSource, PricingEvidenceSource),
+            ):
                 raise ValueError("business data sources require a metric name")
         elif self.status != "unavailable" and (
             self.value is None

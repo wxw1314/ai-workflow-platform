@@ -30,6 +30,11 @@ class ProductHasActiveLinksError(Exception):
 MAX_PAGE_LIMIT = 100
 
 
+def _escape_like(value: str) -> str:
+    """转义 LIKE 通配符，让标题里的 % 和 _ 按字面量匹配。"""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def create_product(
     *,
     session: Session,
@@ -75,12 +80,17 @@ def get_products(
     max_price: Decimal | None = None,
     product_id: uuid.UUID | None = None,
     sku: str | None = None,
+    title: str | None = None,
+    view_all: bool = False,
 ) -> tuple[list[Product], int]:
     if limit > MAX_PAGE_LIMIT:
         limit = MAX_PAGE_LIMIT
 
-    stmt = select(Product).where(Product.owner_id == owner_id)
-    count_stmt = select(func.count()).select_from(Product).where(Product.owner_id == owner_id)
+    stmt = select(Product)
+    count_stmt = select(func.count()).select_from(Product)
+    if not view_all:
+        stmt = stmt.where(Product.owner_id == owner_id)
+        count_stmt = count_stmt.where(Product.owner_id == owner_id)
 
     # 精确定位在数据库侧完成，列表和计数使用同一筛选；owner 条件始终保留。
     if product_id is not None:
@@ -90,6 +100,14 @@ def get_products(
     if sku is not None:
         stmt = stmt.where(Product.sku == sku)
         count_stmt = count_stmt.where(Product.sku == sku)
+
+    if title is not None:
+        # 标题按字面量子串匹配：转义 LIKE 通配符，大小写不敏感。
+        pattern = (
+            f"%{_escape_like(title.strip())}%"
+        )
+        stmt = stmt.where(Product.title.ilike(pattern, escape="\\"))
+        count_stmt = count_stmt.where(Product.title.ilike(pattern, escape="\\"))
 
     if status is not None:
         stmt = stmt.where(Product.status == status)
@@ -121,9 +139,10 @@ def get_product(
     session: Session,
     owner_id: uuid.UUID,
     product_id: uuid.UUID,
+    view_all: bool = False,
 ) -> Product:
     product = session.get(Product, product_id)
-    if not product or product.owner_id != owner_id:
+    if not product or (not view_all and product.owner_id != owner_id):
         raise ProductNotFoundError(product_id)
     return product
 

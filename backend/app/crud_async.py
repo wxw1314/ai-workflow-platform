@@ -12,11 +12,12 @@ async def get_knowledge_base(
     session: AsyncSession,
     knowledge_base_id: UUID,
     owner_id: UUID,
+    view_all: bool = False,
 ) -> KnowledgeBase | None:
-    statement = select(KnowledgeBase).where(
-        KnowledgeBase.id == knowledge_base_id,
-        KnowledgeBase.owner_id == owner_id,
-    )
+    conditions = [KnowledgeBase.id == knowledge_base_id]
+    if not view_all:
+        conditions.append(KnowledgeBase.owner_id == owner_id)
+    statement = select(KnowledgeBase).where(*conditions)
 
     result = await session.exec(statement)
     return result.first()

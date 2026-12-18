@@ -110,8 +110,9 @@ def get_competitors(
     limit: int = 20,
     status: CompetitorStatus | None = None,
     platform: Platform | None = None,
+    view_all: bool = False,
 ) -> tuple[list[Competitor], int]:
-    conds = [Competitor.owner_id == owner_id]
+    conds = [] if view_all else [Competitor.owner_id == owner_id]
     if status is not None:
         conds.append(Competitor.status == status)
     if platform is not None:
@@ -128,10 +129,14 @@ def get_competitors(
 
 
 def get_competitor(
-    *, session: Session, owner_id: uuid.UUID, competitor_id: uuid.UUID
+    *,
+    session: Session,
+    owner_id: uuid.UUID,
+    competitor_id: uuid.UUID,
+    view_all: bool = False,
 ) -> Competitor:
     competitor = session.get(Competitor, competitor_id)
-    if not competitor or competitor.owner_id != owner_id:
+    if not competitor or (not view_all and competitor.owner_id != owner_id):
         raise CompetitorNotFoundError(competitor_id)
     return competitor
 
@@ -209,8 +214,9 @@ def get_competitor_products(
     limit: int = 20,
     competitor_id: uuid.UUID | None = None,
     status: CompetitorStatus | None = None,
+    view_all: bool = False,
 ) -> tuple[list[CompetitorProduct], int]:
-    conds = [CompetitorProduct.owner_id == owner_id]
+    conds = [] if view_all else [CompetitorProduct.owner_id == owner_id]
     if competitor_id is not None:
         conds.append(CompetitorProduct.competitor_id == competitor_id)
     if status is not None:
@@ -229,10 +235,14 @@ def get_competitor_products(
 
 
 def get_competitor_product(
-    *, session: Session, owner_id: uuid.UUID, competitor_product_id: uuid.UUID
+    *,
+    session: Session,
+    owner_id: uuid.UUID,
+    competitor_product_id: uuid.UUID,
+    view_all: bool = False,
 ) -> CompetitorProduct:
     item = session.get(CompetitorProduct, competitor_product_id)
-    if not item or item.owner_id != owner_id:
+    if not item or (not view_all and item.owner_id != owner_id):
         raise CompetitorProductNotFoundError(competitor_product_id)
     return item
 
@@ -334,16 +344,17 @@ def get_links(
     skip: int = 0,
     limit: int = 20,
     status: LinkStatus | None = None,
+    view_all: bool = False,
 ) -> tuple[list[CompetitorProductLink], int]:
     get_competitor_product(
         session=session,
         owner_id=owner_id,
         competitor_product_id=competitor_product_id,
+        view_all=view_all,
     )
-    conds = [
-        CompetitorProductLink.owner_id == owner_id,
-        CompetitorProductLink.competitor_product_id == competitor_product_id,
-    ]
+    conds = [CompetitorProductLink.competitor_product_id == competitor_product_id]
+    if not view_all:
+        conds.insert(0, CompetitorProductLink.owner_id == owner_id)
     if status is not None:
         conds.append(CompetitorProductLink.status == status)
     total = session.exec(

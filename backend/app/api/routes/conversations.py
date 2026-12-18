@@ -72,6 +72,7 @@ def read_conversations(
         knowledge_base_id=knowledge_base_id,
         skip=skip,
         limit=limit,
+        view_all=current_user.is_superuser,
     )
 
     return conversations
@@ -88,6 +89,7 @@ def read_conversation(
         session=session,
         conversation_id=conversation_id,
         owner_id=current_user.id,
+        view_all=current_user.is_superuser,
     )
 
     if conversation is None:
@@ -138,6 +140,7 @@ async def read_conversation_messages(
         session=session,
         conversation_id=conversation_id,
         owner_id=current_user.id,
+        view_all=current_user.is_superuser,
     )
 
     if conversation is None:
@@ -159,9 +162,9 @@ async def read_conversation_messages(
             detail="Checkpointer is not available",
         )
 
-    # 3. 构造与 Agent 相同的 thread_id
+    # 3. 构造与 Agent 相同的 thread_id（按会话所有者）
     thread_id = build_conversation_thread_id(
-        owner_id=current_user.id,
+        owner_id=conversation.owner_id,
         knowledge_base_id=conversation.knowledge_base_id,
         conversation_id=conversation.id,
     )
@@ -224,7 +227,7 @@ async def delete_conversation(
     current_user: CurrentUser,
     conversation_id: uuid.UUID,
     ):
-    # 1. 验证会话归属
+    # 1. 验证会话归属（删除仍仅限本人）
     conversation = crud.get_conversation(
         session=session,
         conversation_id=conversation_id,

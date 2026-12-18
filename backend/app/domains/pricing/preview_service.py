@@ -30,12 +30,17 @@ def preview_pricing(
     owner_id: uuid.UUID,
     product_id: uuid.UUID,
     data: PricingPreviewInput,
+    view_all: bool = False,
 ) -> PricingPreview:
-    product = get_product(session=session, owner_id=owner_id, product_id=product_id)
+    product = get_product(
+        session=session, owner_id=owner_id, product_id=product_id, view_all=view_all
+    )
+    # 成本与费用配置始终按商品所属 owner 读取，避免跨租户混合费率。
+    cost_owner_id = product.owner_id
     now = datetime.now(UTC)
     try:
         cost = get_effective_cost(
-            session=session, owner_id=owner_id, product_id=product_id, as_of=now
+            session=session, owner_id=cost_owner_id, product_id=product_id, as_of=now
         )
     except CostNotFoundError:
         # 无生效成本时保留缺失状态，由计算服务返回不可计算及原因。
@@ -43,7 +48,7 @@ def preview_pricing(
 
     fees = load_fee_configs(
         session=session,
-        owner_id=owner_id,
+        owner_id=cost_owner_id,
         product_id=product_id,
         platform=product.platform,
         as_of=now,

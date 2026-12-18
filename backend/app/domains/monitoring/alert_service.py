@@ -55,9 +55,15 @@ def _redact_evidence(evidence: dict[str, Any] | None) -> dict[str, Any] | None:
     return result
 
 
-def _get_alert(session: Session, owner_id: uuid.UUID, alert_id: uuid.UUID) -> Alert:
+def _get_alert(
+    session: Session,
+    owner_id: uuid.UUID,
+    alert_id: uuid.UUID,
+    *,
+    view_all: bool = False,
+) -> Alert:
     alert = session.get(Alert, alert_id)
-    if alert is None or alert.owner_id != owner_id:
+    if alert is None or (not view_all and alert.owner_id != owner_id):
         raise AlertNotFoundError("alert not found")
     return alert
 
@@ -142,9 +148,15 @@ def resolve_alert(
 
 
 def get_alert(
-    *, session: Session, owner_id: uuid.UUID, alert_id: uuid.UUID
+    *,
+    session: Session,
+    owner_id: uuid.UUID,
+    alert_id: uuid.UUID,
+    view_all: bool = False,
 ) -> AlertPublic:
-    return AlertPublic.model_validate(_get_alert(session, owner_id, alert_id))
+    return AlertPublic.model_validate(
+        _get_alert(session, owner_id, alert_id, view_all=view_all)
+    )
 
 
 def list_alerts(
@@ -154,9 +166,12 @@ def list_alerts(
     status: AlertStatus | None = None,
     skip: int = 0,
     limit: int = 20,
+    view_all: bool = False,
 ) -> AlertsPublic:
     limit = min(limit, 100)
-    q = select(Alert).where(Alert.owner_id == owner_id)
+    q = select(Alert)
+    if not view_all:
+        q = q.where(Alert.owner_id == owner_id)
     if status is not None:
         q = q.where(Alert.status == status)
     total = session.exec(select(func.count()).select_from(q.subquery())).one()

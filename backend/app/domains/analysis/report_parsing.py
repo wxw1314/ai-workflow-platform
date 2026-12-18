@@ -47,6 +47,8 @@ _METRIC_ALIASES = {
     "订单": "order_count",
     "竞品价格": "competitor_price",
     "价格": "competitor_price",
+    "退款率": "refund_rate",
+    "毛利安全垫": "margin_cushion",
 }
 
 # 指标缺省单位；模型漏填时按规范指标名补齐。
@@ -55,6 +57,8 @@ _UNIT_BY_METRIC = {
     "total_units_sold": "units",
     "order_count": "orders",
     "competitor_price": "price_index",
+    "refund_rate": "ratio",
+    "margin_cushion": "ratio",
 }
 
 _UNIT_ALIASES = {
@@ -65,6 +69,7 @@ _UNIT_ALIASES = {
     "个": "units",
     "单": "orders",
     "订单": "orders",
+    "比率": "ratio",
 }
 
 _CURRENCY_ALIASES = {
@@ -314,7 +319,22 @@ def normalize_draft(
 
 
 def parse_draft(text: str, *, query: str = "") -> ParseResult:
-    """从模型回答中解析报告草稿；失败返回原因，不抛异常。"""
+    """从模型回答中解析报告草稿；失败返回原因，不抛异常。
+    它的流程：
+      1. 先判断输入文本是否为空，空的话直接返回 `empty_text`；
+      2. 组装多组候选：原文、去掉 markdown 代码围栏后的文本、从原文和去围栏文本中提取的平衡 JSON 片段；
+      3. 候选去重，保证不重复解析同一个字符串；
+      4. 统计以 `{` 开头的 JSON 片段数量，给上层判断是否发起模型修复重试；
+      5. **倒序遍历候选**，优先尝试后面提取出来的片段；依次校验：能不能正常 load 成 JSON、顶层是不是字典、经过 `normalize_draft` 转换、并且报告至少包含 conclusion /sections/metrics 之一；
+      6. 找到第一个合格的就返回带 draft 的成功结果；全部试完都不行，返回 `draft=None` 和最后一条错误。
+
+      风险点有四个：
+
+      - 倒序匹配，多个 JSON 时靠后的优先命中；
+      - `candidates` 只统计 `{` 开头，就算解析失败计数也可能大于 0，触发重试；
+      - JSON 语法合法不等于业务合法，还要做业务校验；
+      - 只会保存最后一次的解析错误，前面候选的失败原因会被覆盖，不利于排查。
+    """
     stripped_text = text.strip()
     if not stripped_text:
         return ParseResult(draft=None, candidates=0, error="empty_text")

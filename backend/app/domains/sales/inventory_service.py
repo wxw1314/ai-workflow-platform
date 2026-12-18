@@ -103,20 +103,22 @@ def list_inventory_history(
     end: datetime,
     skip: int = 0,
     limit: int = 31,
+    view_all: bool = False,
 ) -> tuple[list[InventorySnapshot], int]:
     """按 observed_at 升序返回 [start, end) 内的快照；乱序到达不影响排序。
 
     缺失的时间点不补行。跨租户抛 ProductNotFoundError。
     """
     validate_history_range(start, end)
-    get_product(session=session, owner_id=owner_id, product_id=product_id)
+    get_product(session=session, owner_id=owner_id, product_id=product_id, view_all=view_all)
     limit = min(limit, MAX_PAGE_LIMIT)
     conditions = [
-        InventorySnapshot.owner_id == owner_id,
         InventorySnapshot.product_id == product_id,
         InventorySnapshot.observed_at >= start,
         InventorySnapshot.observed_at < end,
     ]
+    if not view_all:
+        conditions.append(InventorySnapshot.owner_id == owner_id)
     total = session.exec(
         select(func.count()).select_from(InventorySnapshot).where(*conditions)
     ).one()
@@ -136,6 +138,7 @@ def get_current_inventory(
     owner_id: uuid.UUID,
     product_id: uuid.UUID,
     as_of: datetime | None = None,
+    view_all: bool = False,
 ) -> CurrentInventoryPublic:
     """当前库存 = observed_at <= as_of 的最新快照。
 
@@ -144,12 +147,13 @@ def get_current_inventory(
     """
     as_of = as_of or datetime.now(UTC)
     _require_aware(as_of, 'as_of')
-    get_product(session=session, owner_id=owner_id, product_id=product_id)
+    get_product(session=session, owner_id=owner_id, product_id=product_id, view_all=view_all)
     base = [
-        InventorySnapshot.owner_id == owner_id,
         InventorySnapshot.product_id == product_id,
         InventorySnapshot.observed_at <= as_of,
     ]
+    if not view_all:
+        base.append(InventorySnapshot.owner_id == owner_id)
     latest = session.exec(
         select(InventorySnapshot)
         .where(*base)

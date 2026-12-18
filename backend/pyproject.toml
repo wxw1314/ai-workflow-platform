@@ -29,6 +29,7 @@ dependencies = [
     "psycopg-pool>=3.3.3",
     "langfuse>=5.2.0",
     "apscheduler>=3.11.0,<4.0.0",
+    "cryptography>=51.0.1",
 ]
 
 [dependency-groups]

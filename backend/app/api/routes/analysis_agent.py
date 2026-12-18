@@ -13,6 +13,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
@@ -26,6 +27,8 @@ from app.api.deps import AsyncSessionDep, CurrentUserAsync
 from app.core.db import engine
 from app.core.rate_limit import enforce_agent_rate_limit
 from app.domains.analysis.analysis_agent_service import analysis_agent_service
+from app.domains.analysis.masking import decrypt_turn_reveals, hydrate_text
+from app.domains.analysis.masking_models import AnalysisTurnReveal
 from app.domains.analysis.report_evidence import finalize_report
 from app.domains.analysis.report_parsing import parse_draft
 from app.models import (
@@ -43,21 +46,80 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["analysis-agent"])
 
 
-def extract_analysis_messages(messages: list) -> list[dict]:
+def _alias_map_from_reveals(reveals) -> dict[str, str]:
+    """
+    从"揭示行"（reveals）里提取 kind == "alias" 的条目，构建 alias → sku 映射。
+
+    为什么要别名？ 面向模型的工具结果被脱敏，SKU 被替换成 alias（如 SKU-A），避免真实 SKU 泄露到 LLM 上下文；对用户展示时再用这个映射还原回真实 SKU（hydrate_text）。
+
+    """
+    mapping: dict[str, str] = {}
+    for entry in reveals or ():
+        if isinstance(entry, dict):
+            kind, alias, sku = entry.get("kind"), entry.get("alias"), entry.get("sku")
+        else:
+            kind = getattr(entry, "kind", None)
+            alias = getattr(entry, "alias", None)
+            sku = getattr(entry, "sku", None)
+        if kind == "alias" and alias and sku:
+            mapping[str(alias)] = str(sku)
+    return mapping
+
+
+def _row_field(row, name: str, default=None):
+    """
+    兼容"字典 or ORM 对象"两种数据来源
+    """
+    if isinstance(row, dict):
+        return row.get(name, default)
+    return getattr(row, name, default)
+
+
+def _records_from_raw_payloads(raw_payloads) -> list | None:
+    """
+    从持久化的 raw_payloads（脱敏前原始工具返回）重建 SimpleNamespace(tool, status, raw_payload) 列表。
+
+    用途：历史恢复时，没有实时的 ToolCallRecord 对象，但 finalize_report 需要工具记录来归属证据 ID。这里用 SimpleNamespace 伪造出同构对象，保证证据 ID 的确定性推导在实时流和历史恢复两条路径上一致
+    """
+    records = []
+    for item in raw_payloads or ():
+        if not isinstance(item, dict) or not isinstance(item.get("raw_payload"), dict):
+            continue
+        records.append(
+            SimpleNamespace(
+                tool=item.get("tool"),
+                status=item.get("status", "ok"),
+                raw_payload=item.get("raw_payload"),
+            )
+        )
+    return records or None
+
+
+def extract_analysis_messages(messages: list, *, reveals_rows=None) -> list[dict]:
     """把一条 Checkpointer 线程中的 LangChain 消息转换为历史消息列表。
 
     用户消息划分轮次，ToolMessage 只用于本轮证据提取。返回用户问题和最终
     助手回复，省略模型的中间工具调用消息。最终回复可解析且报告未超限时
     附带 report，供页面还原与 SSE 一致的结构化报告。
+
+    reveals_rows 是按 turn_seq 排列的本线程揭示行：按用户消息轮次取对应行，
+    用脱敏前的 payload 重建证据，并把正文与报告里的 SKU 别名还原为真实 SKU。
     """
     result: list[dict] = []
     tools: list[ToolMessage] = []
     current_query = ""
+    turn_seq = 0
+    reveals_by_turn = {
+        int(_row_field(row, "turn_seq", 0)): row for row in (reveals_rows or ())
+    }
+    current_row = None
     for message in messages:
         if isinstance(message, HumanMessage):
             # 用户消息开启新一轮。即使上一轮中途停止，也不能沿用它的工具结果。
             tools.clear()
             current_query = message.text or ""
+            turn_seq += 1
+            current_row = reveals_by_turn.get(turn_seq)
             result.append({"type": "human", "content": message.text})
         elif isinstance(message, ToolMessage):
             # 工具结果参与证据提取，历史消息列表只展示用户问题和最终助手回复。
@@ -66,6 +128,11 @@ def extract_analysis_messages(messages: list) -> list[dict]:
             if message.tool_calls:
                 continue
             content = message.text or ""
+            reveals = _row_field(current_row, "reveals") if current_row else None
+            raw_payloads = (
+                _row_field(current_row, "raw_payloads") if current_row else None
+            )
+            alias_map = _alias_map_from_reveals(reveals)
             report = None
             if content:
                 # 与实时流共用解析与证据归属：证据 ID 由业务范围确定性推导，
@@ -77,9 +144,13 @@ def extract_analysis_messages(messages: list) -> list[dict]:
                         tools,
                         query=current_query,
                         dropped=parsed.dropped,
+                        records=_records_from_raw_payloads(raw_payloads),
+                        reveals=reveals,
                     )
                 if report is not None and not report.is_within_size_limit():
                     report = None
+            if alias_map:
+                content = hydrate_text(content, alias_map)
             tools.clear()
             result.append(
                 {
@@ -97,19 +168,19 @@ async def _get_analysis_conversation(
     session: AsyncSession,
     conversation_id: UUID,
     current_user,
+    view_all: bool = False,
 ):
     """查询当前认证用户拥有的分析会话，供执行、历史读取和删除共用。
 
     会话不存在或归属其他账号时统一返回 404，避免暴露其他账号的会话状态。
+    view_all 仅由服务端根据认证用户的 is_superuser 传入，用于只读查看。
     """
     # 前端仅提供会话 ID。用认证上下文里的用户 ID 约束查询，避免跨账号读写。
+    conditions = [AnalysisConversation.id == conversation_id]
+    if not view_all:
+        conditions.append(AnalysisConversation.owner_id == current_user.id)
     conversation = (
-        await session.exec(
-            select(AnalysisConversation).where(
-                AnalysisConversation.id == conversation_id,
-                AnalysisConversation.owner_id == current_user.id,
-            )
-        )
+        await session.exec(select(AnalysisConversation).where(*conditions))
     ).first()
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
@@ -173,6 +244,7 @@ async def run_analysis_agent(
             query=body.query,
             thread_id=thread_id,
             checkpointer=checkpointer,
+            view_all=current_user.is_superuser,
         )
 
     conversation.updated_at = models.get_datetime_utc()
@@ -214,6 +286,7 @@ async def stream_analysis_agent(
                 query=body.query,
                 thread_id=thread_id,
                 checkpointer=checkpointer,
+                view_all=current_user.is_superuser,
             ):
                 # 对客户端发出 done 前先提交会话更新时间，确保已确认完成的会话能按时间排序。
                 if event["event"] == "done":
@@ -262,12 +335,12 @@ async def list_analysis_conversations(
     current_user: CurrentUserAsync,
 ):
     """列出当前用户的分析会话，按更新时间倒序，最多 100 条。"""
+    statement = select(AnalysisConversation)
+    if not current_user.is_superuser:
+        statement = statement.where(AnalysisConversation.owner_id == current_user.id)
     rows = (
         await session.exec(
-            select(AnalysisConversation)
-            .where(AnalysisConversation.owner_id == current_user.id)
-            .order_by(AnalysisConversation.updated_at.desc())
-            .limit(100)
+            statement.order_by(AnalysisConversation.updated_at.desc()).limit(100)
         )
     ).all()
     data = [
@@ -336,14 +409,17 @@ async def read_analysis_conversation_messages(
         session=session,
         conversation_id=conversation_id,
         current_user=current_user,
+        view_all=current_user.is_superuser,
     )
 
     checkpointer = getattr(request.app.state, "checkpointer", None)
     if checkpointer is None:
         raise HTTPException(status_code=503, detail="Checkpointer is not available")
 
+    # 会话可能属于其他 owner（仅 superuser 只读查看）：线程与揭示表按会话所有者读取。
+    conversation_owner_id = conversation.owner_id
     thread_id = build_analysis_thread_id(
-        owner_id=current_user.id,
+        owner_id=conversation_owner_id,
         conversation_id=conversation.id,
     )
     config = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
@@ -356,5 +432,16 @@ async def read_analysis_conversation_messages(
     raw_messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get(
         "messages", []
     )
-    data = extract_analysis_messages(raw_messages)
+    reveal_rows = (
+        await session.exec(
+            select(AnalysisTurnReveal)
+            .where(
+                AnalysisTurnReveal.thread_id == thread_id,
+                AnalysisTurnReveal.owner_id == conversation_owner_id,
+            )
+            .order_by(AnalysisTurnReveal.turn_seq)
+        )
+    ).all()
+    reveals_rows = decrypt_turn_reveals(conversation_owner_id, list(reveal_rows))
+    data = extract_analysis_messages(raw_messages, reveals_rows=reveals_rows)
     return {"data": data, "count": len(data)}

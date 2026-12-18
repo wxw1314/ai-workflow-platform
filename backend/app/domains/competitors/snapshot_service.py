@@ -133,18 +133,20 @@ def conflict_times(
     owner_id: uuid.UUID,
     competitor_product_id: uuid.UUID,
     times: set[datetime],
+    *,
+    view_all: bool = False,
 ) -> set[datetime]:
     """同一 observed_at 下 ok 快照价格口径不止一种的时刻集合。"""
     if not times:
         return set()
-    rows = session.exec(
-        select(CompetitorSnapshot).where(
-            CompetitorSnapshot.owner_id == owner_id,
-            CompetitorSnapshot.competitor_product_id == competitor_product_id,
-            CompetitorSnapshot.observed_at.in_(times),  # type: ignore[attr-defined]
-            CompetitorSnapshot.status == SnapshotStatus.ok,
-        )
-    ).all()
+    conditions = [
+        CompetitorSnapshot.competitor_product_id == competitor_product_id,
+        CompetitorSnapshot.observed_at.in_(times),  # type: ignore[attr-defined]
+        CompetitorSnapshot.status == SnapshotStatus.ok,
+    ]
+    if not view_all:
+        conditions.insert(0, CompetitorSnapshot.owner_id == owner_id)
+    rows = session.exec(select(CompetitorSnapshot).where(*conditions)).all()
     keys: dict[datetime, set[tuple]] = {}
     for r in rows:
         keys.setdefault(_as_utc(r.observed_at), set()).add(_price_key(r))
@@ -171,6 +173,7 @@ def list_snapshot_history(
     skip: int = 0,
     limit: int = 31,
     status: SnapshotStatus | None = None,
+    view_all: bool = False,
 ) -> tuple[list[CompetitorSnapshotPublic], int]:
     """按 observed_at 升序返回 [start, end) 内的快照；乱序到达不影响排序。
 
@@ -181,14 +184,16 @@ def list_snapshot_history(
         session=session,
         owner_id=owner_id,
         competitor_product_id=competitor_product_id,
+        view_all=view_all,
     )
     limit = min(limit, MAX_PAGE_LIMIT)
     conds = [
-        CompetitorSnapshot.owner_id == owner_id,
         CompetitorSnapshot.competitor_product_id == competitor_product_id,
         CompetitorSnapshot.observed_at >= start,
         CompetitorSnapshot.observed_at < end,
     ]
+    if not view_all:
+        conds.insert(0, CompetitorSnapshot.owner_id == owner_id)
     if status is not None:
         conds.append(CompetitorSnapshot.status == status)
     total = session.exec(
@@ -208,5 +213,6 @@ def list_snapshot_history(
         owner_id,
         competitor_product_id,
         {_as_utc(r.observed_at) for r in rows},
+        view_all=view_all,
     )
     return [to_public(r, _as_utc(r.observed_at) in conflicts) for r in rows], total

@@ -30,6 +30,8 @@ from pydantic import Field
 from sqlmodel import Session
 
 from app.domains.analysis import query_service
+from app.domains.analysis.masking import MaskingService
+from app.domains.analysis.masking_policy import SKU_ALIAS_PATTERN
 from app.domains.analysis.query_schemas import (
     QueryContext,
     QueryError,
@@ -106,6 +108,7 @@ class ToolCallRecord:
     result_chars: int = 0
     result: str = ""  # 脱敏后的完整 JSON 字符串
     raw_data: dict[str, Any] | None = None  # 脱敏前的原始 data 子树（仅 status=ok 时有值）
+    raw_payload: dict[str, Any] | None = None  # 裁剪后、脱敏前的完整 payload（含 source/period）
     arguments: dict[str, Any] = field(default_factory=dict)
     # 记录本次调用后累计消耗的工具执行时长，便于排查 time_budget 拒绝。
     budget_seconds: float = 0.0
@@ -203,6 +206,7 @@ class ToolCallGuard:
         max_seconds: float = MAX_TOOL_SECONDS_PER_RUN,
         max_result_chars: int = MAX_TOOL_RESULT_CHARS,
         clock: Callable[[], float] = time.monotonic,
+        masking: Any | None = None,
     ) -> None:
         self.max_calls = max_calls
         self.max_seconds = max_seconds
@@ -217,6 +221,21 @@ class ToolCallGuard:
         # SQLAlchemy Session 不支持同一会话的并发操作。模型一轮里并行调用多个
         # 工具时 ToolNode 会并发执行，这里用可重入锁把所有工具串行化。
         self._lock = threading.RLock()
+        self._masking = masking
+
+    def bind_masking(self, masking: Any) -> None:
+        """绑定单轮分析的脱敏服务；重复调用时保留已绑定的实例。"""
+        if self._masking is None:
+            self._masking = masking
+
+    @property
+    def masking(self) -> Any | None:
+        return self._masking
+
+    @property
+    def reveals(self) -> list[Any]:
+        """本轮工具调用累计收集的揭示表条目。"""
+        return list(self._masking.reveals) if self._masking is not None else []
 
     @property
     def call_count(self) -> int:
@@ -356,12 +375,15 @@ class ToolCallGuard:
             # 先在长度上限内裁剪，再推导证据 ID：模型只会看到仍然存在的条目，
             # 复制的 ID 也一定能在报告证据包中找回。
             fitted = _fit_payload(payload, self.max_result_chars)
+            raw_payload = copy.deepcopy(fitted)
             if fitted.get("ok") is False:
                 # 无法安全裁剪：返回结构化超限错误，不附证据 ID。
                 text = _dumps(fitted)
             else:
-                # 价格继续脱敏为指数；销售聚合值保持真值，供报告指标精确核对。
-                masked = _mask_for_llm(fitted)
+                if self._masking is not None:
+                    masked = self._masking.mask_payload(tool_name, fitted)
+                else:
+                    masked = _mask_for_llm(fitted)
                 envelope: dict[str, Any] = {
                     "ok": True,
                     "tool": tool_name,
@@ -374,6 +396,7 @@ class ToolCallGuard:
                 text = _dumps(envelope)
         else:
             raw_data = None
+            raw_payload = None
             text = _dumps(payload)
 
         self.records.append(
@@ -385,6 +408,7 @@ class ToolCallGuard:
                 result_chars=len(text),
                 result=text,
                 raw_data=raw_data,
+                raw_payload=raw_payload,
                 arguments=dict(arguments),
                 budget_seconds=self.executed_seconds,
             )
@@ -541,6 +565,10 @@ def build_analysis_tools(
     返回 8 个 LangChain 工具，工具名固定，便于白名单与可观测统计。
     """
     guard = guard or ToolCallGuard()
+    if guard.masking is None:
+        guard.bind_masking(
+            MaskingService(context.owner_id, session, view_all=context.view_all)
+        )
 
     # --- 商品 -----------------------------------------------------------------
 
@@ -585,7 +613,10 @@ def build_analysis_tools(
             str | None, Field(description="自有商品 UUID，精确匹配；已知 ID 时直接传入，禁止按 UUID 猜分页位置")
         ] = None,
         sku: Annotated[
-            str | None, Field(min_length=1, max_length=128, description="SKU 精确匹配；跨平台同名时须结合 platform 或请用户确认")
+            str | None, Field(min_length=1, max_length=128, description="SKU 精确匹配，可传真实 SKU 或 query_products 返回的 SKU 别名；跨平台同名时须结合 platform 或请用户确认")
+        ] = None,
+        title: Annotated[
+            str | None, Field(min_length=1, max_length=200, description="商品名称（标题）子串匹配，大小写不敏感；用户只给商品名时用它定位，返回多个候选时结合 platform 或请用户确认")
         ] = None,
     ) -> str:
         """查询当前账号的商品列表（只读）。
@@ -610,9 +641,21 @@ def build_analysis_tools(
             "limit": limit,
             "product_id": product_id,
             "sku": sku,
+            "title": title,
         }
 
         def operation() -> dict[str, Any]:
+            resolved_sku = sku
+            if sku is not None and SKU_ALIAS_PATTERN.fullmatch(sku):
+                masking = guard.masking
+                resolved_sku = (
+                    masking.resolve_alias(sku) if masking is not None else None
+                )
+                if not resolved_sku:
+                    raise QueryError(
+                        QueryErrorCode.invalid_argument,
+                        "sku 是无效的 SKU 别名：请用 query_products 重新获取别名，或改用 product_id。",
+                    )
             page = query_service.list_products(
                 session,
                 context,
@@ -624,7 +667,8 @@ def build_analysis_tools(
                 min_price=Decimal(str(min_price)) if min_price >= 0 else None,
                 max_price=Decimal(str(max_price)) if max_price >= 0 else None,
                 product_id=_parse_uuid(product_id, "product_id") if product_id is not None else None,
-                sku=sku,
+                sku=resolved_sku,
+                title=title,
             )
             return _page_payload(page)
 
@@ -1079,6 +1123,60 @@ def build_analysis_tools(
 
         return guard.invoke("rank_products_by_sales", arguments, operation)
 
+    # --- 退款率 ---------------------------------------------------------------
+
+    @tool
+    def query_refund_rate(
+        product_id: Annotated[str, Field(description="商品 UUID，来自 query_products")],
+        date_from: Annotated[date, Field(description="起始日期，YYYY-MM-DD（业务时区）")],
+        date_to: Annotated[date, Field(description="结束日期，YYYY-MM-DD（业务时区）")],
+    ) -> str:
+        """查询单商品在业务日区间内的退款率档位与趋势（只读）。
+
+        退款率 = 区间退款金额合计 / 区间净销售额合计，只统计两项都已知的日期。
+        返回退款率档位（none/low/medium/high/unknown）与相对前一个等长区间的趋势；
+        不返回退款金额与精确退款率。无有效数据时返回 not_computable。
+        """
+        arguments = {
+            "product_id": product_id,
+            "date_from": date_from,
+            "date_to": date_to,
+        }
+
+        def operation() -> dict[str, Any]:
+            pid = _parse_uuid(product_id, "product_id")
+            result = query_service.refund_rate(
+                session,
+                context,
+                product_id=pid,
+                date_from=date_from,
+                date_to=date_to,
+            )
+            return _value_payload(result)
+
+        return guard.invoke("query_refund_rate", arguments, operation)
+
+    # --- 毛利安全垫 -----------------------------------------------------------
+
+    @tool
+    def query_margin_cushion(
+        product_id: Annotated[str, Field(description="商品 UUID，来自 query_products")],
+    ) -> str:
+        """查询单商品的毛利安全垫档位（只读）。
+
+        安全垫 =（标价 − 当前生效成本 − 当前生效费用）/ 标价。
+        返回档位（negative/thin/normal/healthy/unknown）与口径限制；
+        不返回成本、费用与标价的具体金额。缺标价或缺成本时返回 not_computable。
+        """
+        arguments = {"product_id": product_id}
+
+        def operation() -> dict[str, Any]:
+            pid = _parse_uuid(product_id, "product_id")
+            result = query_service.margin_cushion(session, context, product_id=pid)
+            return _value_payload(result)
+
+        return guard.invoke("query_margin_cushion", arguments, operation)
+
     return [
         query_products,
         query_product_sales,
@@ -1089,6 +1187,8 @@ def build_analysis_tools(
         query_competitor_snapshots,
         compare_competitor_prices,
         rank_products_by_sales,
+        query_refund_rate,
+        query_margin_cushion,
     ]
 
 
@@ -1103,4 +1203,6 @@ ANALYSIS_TOOL_NAMES: tuple[str, ...] = (
     "query_competitor_snapshots",
     "compare_competitor_prices",
     "rank_products_by_sales",
+    "query_refund_rate",
+    "query_margin_cushion",
 )

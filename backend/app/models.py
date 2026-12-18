@@ -502,3 +502,6 @@ class AnalysisAgentAskResponse(SQLModel):
 import app.models_approval  # noqa: E402,F401
 import app.models_audit  # noqa: E402,F401
 import app.models_ecommerce  # noqa: E402,F401
+
+# 经营分析脱敏数据表（SKU 别名映射、每轮揭示表）
+import app.domains.analysis.masking_models  # noqa: E402,F401

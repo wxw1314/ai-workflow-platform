@@ -47,6 +47,7 @@ def list_competitor_snapshots(
             skip=skip,
             limit=limit,
             status=status,
+            view_all=current_user.is_superuser,
         )
     except SnapshotRangeError as e:
         raise HTTPException(status_code=422, detail=str(e))

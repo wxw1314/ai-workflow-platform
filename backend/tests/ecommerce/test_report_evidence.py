@@ -1,5 +1,6 @@
 import asyncio
 import json
+from decimal import Decimal
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -182,3 +183,107 @@ def test_stream_and_history_use_same_turn_evidence_and_drop_unverified_metrics()
     assert streamed["evidence_bundle"] == first["evidence_bundle"]
     assert streamed["metrics"] == first["metrics"]
     assert events[-1]["event"] == "done"
+
+
+# --- Task 7: 从原始 payload 重建证据 + 指标/正文水合 ---
+
+
+def test_evidence_rebuilt_from_raw_payload_and_hydrated():
+    """模型 ToolMessage 已是脱敏版；证据与指标应从 raw_payload 取真实值，正文别名还原。"""
+    from app.domains.analysis.agent_tools import ToolCallRecord
+    from app.domains.analysis.masking_models import AnalysisSkuAlias
+    from app.domains.analysis.report_evidence import finalize_report
+    from app.domains.analysis.report_parsing import parse_draft
+
+    product_id = str(uuid4())
+    raw_payload = {
+        "source": "sales.aggregate",
+        "data": {
+            "product_id": product_id,
+            "date_from": "2026-12-01",
+            "date_to": "2026-12-07",
+            "days_in_range": 7,
+            "days_with_orders": 2,
+            "currency": "CNY",
+            "total_revenue": "28.00",
+            "total_units_sold": 3,
+            "order_count": 2,
+        },
+    }
+    masked_tool_message = ToolMessage(
+        name="query_product_sales",
+        tool_call_id="sales-query",
+        content=json.dumps(
+            {
+                "ok": True,
+                "source": "sales.aggregate",
+                "duration_ms": 1,
+                "evidence_ids": [
+                    f"sales.{product_id}.2026-12-01.2026-12-07.total_units_sold"
+                ],
+                "data": {
+                    "product_id": product_id,
+                    "date_from": "2026-12-01",
+                    "date_to": "2026-12-07",
+                    "days_in_range": 7,
+                    "days_with_orders": 2,
+                    "currency": "CNY",
+                    "gmv_index": "2.80",
+                    "units_index": "3.00",
+                    "orders_index": "2.00",
+                },
+            }
+        ),
+    )
+    record = ToolCallRecord(
+        tool="query_product_sales",
+        status="ok",
+        raw_data=raw_payload["data"],
+        raw_payload=raw_payload,
+    )
+    draft = {
+        "query": "销量怎么样？",
+        "status": "complete",
+        "conclusion": "商品 s_abcd1234 的销量为 3 件。",
+        "metrics": [
+            {
+                "name": "total_units_sold",
+                "value": "3.00",
+                "unit": "units",
+                "evidence_id": f"sales.{product_id}.2026-12-01.2026-12-07.total_units_sold",
+            }
+        ],
+        "sections": [
+            {
+                "kind": "inference",
+                "text": "商品 s_abcd1234 趋势稳定",
+                "evidence_ids": [
+                    f"sales.{product_id}.2026-12-01.2026-12-07.total_units_sold"
+                ],
+            }
+        ],
+    }
+    parsed = parse_draft(json.dumps(draft), query="销量怎么样？")
+    assert parsed.draft is not None
+    report = finalize_report(
+        parsed.draft,
+        [masked_tool_message],
+        query="销量怎么样？",
+        records=[record],
+        reveals=[
+            {
+                "kind": "alias",
+                "alias": "s_abcd1234",
+                "sku": "REAL-SKU-9",
+            }
+        ],
+    )
+    assert report is not None
+    # 指标：模型值 3.00 为脱敏指数，最终显示证据真实值 3（unit=units）
+    assert report.metrics
+    assert Decimal(str(report.metrics[0].value)) == Decimal("3")
+    assert report.metrics[0].unit == "units"
+    # 正文中的别名替换为真实 SKU
+    assert "REAL-SKU-9" in report.conclusion
+    assert "s_abcd1234" not in report.conclusion
+    assert "REAL-SKU-9" in report.sections[0].text

@@ -174,9 +174,10 @@ def list_orders(
     platform: Platform | None = None,
     ordered_from: datetime | None = None,
     ordered_to: datetime | None = None,
+    view_all: bool = False,
 ) -> tuple[list[Order], int]:
     limit = min(limit, MAX_PAGE_LIMIT)
-    conditions = [Order.owner_id == owner_id]
+    conditions = [] if view_all else [Order.owner_id == owner_id]
     if status is not None:
         conditions.append(Order.status == status)
     if platform is not None:
@@ -199,21 +200,32 @@ def list_orders(
 
 
 def get_order(
-    *, session: Session, owner_id: uuid.UUID, order_id: uuid.UUID
+    *,
+    session: Session,
+    owner_id: uuid.UUID,
+    order_id: uuid.UUID,
+    view_all: bool = False,
 ) -> Order:
     order = session.get(Order, order_id)
-    if order is None or order.owner_id != owner_id:
+    if order is None or (not view_all and order.owner_id != owner_id):
         raise OrderNotFoundError(order_id)
     return order
 
 
 def list_order_items(
-    *, session: Session, owner_id: uuid.UUID, order_id: uuid.UUID
+    *,
+    session: Session,
+    owner_id: uuid.UUID,
+    order_id: uuid.UUID,
+    view_all: bool = False,
 ) -> list[OrderItem]:
-    get_order(session=session, owner_id=owner_id, order_id=order_id)
+    get_order(session=session, owner_id=owner_id, order_id=order_id, view_all=view_all)
+    conditions = [OrderItem.order_id == order_id]
+    if not view_all:
+        conditions.append(OrderItem.owner_id == owner_id)
     stmt = (
         select(OrderItem)
-        .where(OrderItem.owner_id == owner_id, OrderItem.order_id == order_id)
+        .where(*conditions)
         .order_by(OrderItem.created_at, OrderItem.id)  # type: ignore[arg-type]
     )
     return list(session.exec(stmt).all())

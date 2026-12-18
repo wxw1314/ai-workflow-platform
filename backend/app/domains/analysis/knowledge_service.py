@@ -114,9 +114,9 @@ def _resolve_knowledge_bases(
     归属条件只来自 context.owner_id；显式指定了不属于当前账号的知识库时
     返回 not_found，既不返回其内容，也不暴露除"不存在"以外的信息。
     """
-    statement = select(KnowledgeBase.id, KnowledgeBase.category).where(
-        KnowledgeBase.owner_id == context.owner_id
-    )
+    statement = select(KnowledgeBase.id, KnowledgeBase.category)
+    if not context.view_all:
+        statement = statement.where(KnowledgeBase.owner_id == context.owner_id)
     if category is not None:
         statement = statement.where(KnowledgeBase.category == category)
     if knowledge_base_ids:

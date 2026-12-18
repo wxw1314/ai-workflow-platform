@@ -118,9 +118,12 @@ def get_knowledge_bases(
     skip: int = 0,
     limit: int = 100,
     category: str | None = None,
+    view_all: bool = False,
 ) -> KnowledgeBasesPublic:
     # 分类条件同时用于计数和列表，避免分页总数包含其他分类或账号的数据。
-    statement = select(KnowledgeBase).where(KnowledgeBase.owner_id == owner_id)
+    statement = select(KnowledgeBase)
+    if not view_all:
+        statement = statement.where(KnowledgeBase.owner_id == owner_id)
     if category is not None:
         statement = statement.where(KnowledgeBase.category == category)
     count = session.exec(select(func.count()).select_from(statement.subquery())).one()
@@ -148,12 +151,13 @@ def get_knowledge_base(
     session: Session,
     knowledge_base_id: uuid.UUID,
     owner_id: uuid.UUID,
+    view_all: bool = False,
 ) -> KnowledgeBase | None:
     """Get a knowledge base owned by the specified user."""
-    statement = select(KnowledgeBase).where(
-        KnowledgeBase.id == knowledge_base_id,
-        KnowledgeBase.owner_id == owner_id,
-    )
+    conditions = [KnowledgeBase.id == knowledge_base_id]
+    if not view_all:
+        conditions.append(KnowledgeBase.owner_id == owner_id)
+    statement = select(KnowledgeBase).where(*conditions)
     return session.exec(statement).first()
 
 
@@ -359,13 +363,14 @@ def get_conversation(
     session: Session,
     conversation_id: uuid.UUID,
     owner_id: uuid.UUID,
+    view_all: bool = False,
 ) -> Conversation | None:
     """查询当前用户拥有的会话。"""
 
-    statement = select(Conversation).where(
-        Conversation.id == conversation_id,
-        Conversation.owner_id == owner_id,
-    )
+    conditions = [Conversation.id == conversation_id]
+    if not view_all:
+        conditions.append(Conversation.owner_id == owner_id)
+    statement = select(Conversation).where(*conditions)
 
     return session.exec(statement).first()
 
@@ -377,10 +382,11 @@ def get_conversations(
     knowledge_base_id: uuid.UUID | None = None,
     skip: int = 0,
     limit: int = 100,
+    view_all: bool = False,
 ) -> ConversationsPublic:
     """查询当前用户的会话列表。"""
 
-    conditions = [Conversation.owner_id == owner_id]
+    conditions = [] if view_all else [Conversation.owner_id == owner_id]
 
     if knowledge_base_id is not None:
         conditions.append(

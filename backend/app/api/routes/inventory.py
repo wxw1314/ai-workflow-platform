@@ -42,6 +42,7 @@ def get_current_inventory_endpoint(
             owner_id=current_user.id,
             product_id=product_id,
             as_of=as_of,
+            view_all=current_user.is_superuser,
         )
     except ProductNotFoundError:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -68,6 +69,7 @@ def list_inventory_history_endpoint(
             end=end,
             skip=skip,
             limit=limit,
+            view_all=current_user.is_superuser,
         )
     except InventoryRangeError as e:
         raise HTTPException(status_code=422, detail=str(e))

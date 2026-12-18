@@ -56,16 +56,17 @@ def _get_task(
     task_id: uuid.UUID,
     *,
     for_update: bool = False,
+    view_all: bool = False,
 ) -> MonitoringTask:
-    query = select(MonitoringTask).where(
-        MonitoringTask.id == task_id,
-        MonitoringTask.owner_id == owner_id,
-    )
+    conditions = [MonitoringTask.id == task_id]
+    if not view_all:
+        conditions.append(MonitoringTask.owner_id == owner_id)
+    query = select(MonitoringTask).where(*conditions)
     if for_update:
         # 调度领取与 API 配置修改锁定同一行，避免“检查后状态又改变”的竞态。
         query = query.with_for_update().execution_options(populate_existing=True)
     task = session.exec(query).first()
-    if task is None or task.owner_id != owner_id:
+    if task is None or (not view_all and task.owner_id != owner_id):
         raise MonitoringTaskNotFoundError("monitoring task not found")
     return task
 
@@ -112,9 +113,15 @@ def create_task(
 
 
 def get_task(
-    *, session: Session, owner_id: uuid.UUID, task_id: uuid.UUID
+    *,
+    session: Session,
+    owner_id: uuid.UUID,
+    task_id: uuid.UUID,
+    view_all: bool = False,
 ) -> MonitoringTaskPublic:
-    return MonitoringTaskPublic.model_validate(_get_task(session, owner_id, task_id))
+    return MonitoringTaskPublic.model_validate(
+        _get_task(session, owner_id, task_id, view_all=view_all)
+    )
 
 
 def list_tasks(
@@ -124,9 +131,12 @@ def list_tasks(
     status: MonitoringTaskStatus | None = None,
     skip: int = 0,
     limit: int = 20,
+    view_all: bool = False,
 ) -> MonitoringTasksPublic:
     limit = min(limit, 100)
-    q = select(MonitoringTask).where(MonitoringTask.owner_id == owner_id)
+    q = select(MonitoringTask)
+    if not view_all:
+        q = q.where(MonitoringTask.owner_id == owner_id)
     if status is not None:
         q = q.where(MonitoringTask.status == status)
     total = session.exec(select(func.count()).select_from(q.subquery())).one()
@@ -348,13 +358,13 @@ def list_runs(
     task_id: uuid.UUID,
     skip: int = 0,
     limit: int = 20,
+    view_all: bool = False,
 ) -> MonitoringTaskRunsPublic:
-    _get_task(session, owner_id, task_id)
+    _get_task(session, owner_id, task_id, view_all=view_all)
     limit = min(limit, 100)
-    q = select(MonitoringTaskRun).where(
-        MonitoringTaskRun.task_id == task_id,
-        MonitoringTaskRun.owner_id == owner_id,
-    )
+    q = select(MonitoringTaskRun).where(MonitoringTaskRun.task_id == task_id)
+    if not view_all:
+        q = q.where(MonitoringTaskRun.owner_id == owner_id)
     total = session.exec(select(func.count()).select_from(q.subquery())).one()
     rows = list(
         session.exec(

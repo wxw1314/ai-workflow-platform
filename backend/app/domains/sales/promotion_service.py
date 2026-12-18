@@ -151,16 +151,20 @@ def _fill(
 
 
 def _product_counts(
-    session: Session, owner_id: uuid.UUID, promotion_ids: list[uuid.UUID]
+    session: Session,
+    owner_id: uuid.UUID,
+    promotion_ids: list[uuid.UUID],
+    *,
+    view_all: bool = False,
 ) -> dict[uuid.UUID, int]:
     if not promotion_ids:
         return {}
+    conditions = [col(PromotionProduct.promotion_id).in_(promotion_ids)]
+    if not view_all:
+        conditions.insert(0, PromotionProduct.owner_id == owner_id)
     rows = session.exec(
         select(PromotionProduct.promotion_id, func.count())
-        .where(
-            PromotionProduct.owner_id == owner_id,
-            col(PromotionProduct.promotion_id).in_(promotion_ids),
-        )
+        .where(*conditions)
         .group_by(PromotionProduct.promotion_id)
     ).all()
     return dict(rows)
@@ -184,11 +188,12 @@ def list_promotions(
     skip: int = 0,
     limit: int = 20,
     as_of: datetime | None = None,
+    view_all: bool = False,
 ) -> tuple[list[PromotionPublic], int]:
     """促销列表，只返回当前 owner 的记录；start 与 end 必须同时给出或同时缺省。"""
     if (start is None) != (end is None):
         raise PromotionRangeError('start and end must be provided together')
-    conditions = [Promotion.owner_id == owner_id]
+    conditions = [] if view_all else [Promotion.owner_id == owner_id]
     if start is not None and end is not None:
         validate_window(start, end)
         conditions += _window_conditions(start, end)
@@ -206,7 +211,9 @@ def list_promotions(
         .offset(skip)
         .limit(limit)
     ).all()
-    counts = _product_counts(session, owner_id, [p.id for p in promos])
+    counts = _product_counts(
+        session, owner_id, [p.id for p in promos], view_all=view_all
+    )
     data = []
     for promo in promos:
         public = PromotionPublic.model_validate(promo)
@@ -221,18 +228,19 @@ def get_promotion(
     owner_id: uuid.UUID,
     promotion_id: uuid.UUID,
     as_of: datetime | None = None,
+    view_all: bool = False,
 ) -> PromotionDetailPublic:
     """促销详情含关联商品 ID；不存在或属于其他 owner 抛 PromotionNotFoundError。"""
     promo = session.get(Promotion, promotion_id)
-    if promo is None or promo.owner_id != owner_id:
+    if promo is None or (not view_all and promo.owner_id != owner_id):
         raise PromotionNotFoundError(promotion_id)
+    product_conditions = [PromotionProduct.promotion_id == promotion_id]
+    if not view_all:
+        product_conditions.insert(0, PromotionProduct.owner_id == owner_id)
     product_ids = list(
         session.exec(
             select(PromotionProduct.product_id)
-            .where(
-                PromotionProduct.owner_id == owner_id,
-                PromotionProduct.promotion_id == promotion_id,
-            )
+            .where(*product_conditions)
             .order_by(col(PromotionProduct.product_id))
         ).all()
     )
@@ -251,6 +259,7 @@ def list_product_promotions(
     end: datetime,
     statuses: list[PromotionStatus] | None = None,
     as_of: datetime | None = None,
+    view_all: bool = False,
 ) -> ProductPromotionsPublic:
     """某商品在 [start, end) 内的促销背景。
 
@@ -259,25 +268,32 @@ def list_product_promotions(
     重叠促销只标记 overlaps_with，不计算最终成交价。
     """
     validate_window(start, end)
-    get_product(session=session, owner_id=owner_id, product_id=product_id)
+    get_product(session=session, owner_id=owner_id, product_id=product_id, view_all=view_all)
     as_of = as_of or datetime.now(UTC)
     wanted = statuses if statuses else list(DEFAULT_STATUSES)
+    conditions = [
+        PromotionProduct.product_id == product_id,
+        col(Promotion.status).in_(wanted),
+        *_window_conditions(start, end),
+    ]
+    if not view_all:
+        conditions = [
+            Promotion.owner_id == owner_id,
+            PromotionProduct.owner_id == owner_id,
+            *conditions,
+        ]
     promos = session.exec(
         select(Promotion)
         .join(PromotionProduct, col(PromotionProduct.promotion_id) == Promotion.id)
-        .where(
-            Promotion.owner_id == owner_id,
-            PromotionProduct.owner_id == owner_id,
-            PromotionProduct.product_id == product_id,
-            col(Promotion.status).in_(wanted),
-            *_window_conditions(start, end),
-        )
+        .where(*conditions)
         .order_by(col(Promotion.starts_at), col(Promotion.id))
         .limit(MAX_PAGE_LIMIT + 1)
     ).all()
     truncated = len(promos) > MAX_PAGE_LIMIT
     promos = promos[:MAX_PAGE_LIMIT]
-    counts = _product_counts(session, owner_id, [p.id for p in promos])
+    counts = _product_counts(
+        session, owner_id, [p.id for p in promos], view_all=view_all
+    )
     overlaps = find_overlaps(
         [
             (p.id, as_utc(p.starts_at), as_utc(p.ends_at) if p.ends_at else None)

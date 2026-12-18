@@ -65,6 +65,7 @@ def aggregate_sales(
     date_from: date,
     date_to: date,
     tz_name: str | None = None,
+    view_all: bool = False,
 ) -> AggregateSales:
     """按商品 + 业务日区间聚合销售额、销量、订单数。
 
@@ -74,24 +75,31 @@ def aggregate_sales(
     """
     tz = tz_name or settings.SHOP_TIMEZONE
     days_in_range = validate_range(date_from, date_to)
-    product = get_product(session=session, owner_id=owner_id, product_id=product_id)
+    product = get_product(
+        session=session, owner_id=owner_id, product_id=product_id, view_all=view_all
+    )
 
     utc_from, utc_to = _range_to_utc(date_from, date_to, tz)
 
     counted_statuses = list(SALES_COUNTED_STATUSES)
+    conditions = [
+        OrderItem.product_id == product_id,
+        Order.status.in_(counted_statuses),  # type: ignore[attr-defined]
+        Order.ordered_at >= utc_from,
+        Order.ordered_at < utc_to,
+    ]
+    if not view_all:
+        conditions = [
+            OrderItem.owner_id == owner_id,
+            Order.owner_id == owner_id,
+            *conditions,
+        ]
 
     # 拉取区间内所有计入销售的订单明细（需 JOIN orders 过滤状态和日期）
     stmt = (
         select(OrderItem, Order)
         .join(Order, OrderItem.order_id == Order.id)  # type: ignore[arg-type]
-        .where(
-            OrderItem.owner_id == owner_id,
-            OrderItem.product_id == product_id,
-            Order.owner_id == owner_id,
-            Order.status.in_(counted_statuses),  # type: ignore[attr-defined]
-            Order.ordered_at >= utc_from,
-            Order.ordered_at < utc_to,
-        )
+        .where(*conditions)
     )
     rows = session.exec(stmt).all()
 
@@ -158,6 +166,7 @@ def compare_sales(
     current_to: date,
     allow_overlap: bool = False,
     tz_name: str | None = None,
+    view_all: bool = False,
 ) -> CompareSales:
     """双期销售对比；默认拒绝区间重叠，allow_overlap=True 则附说明继续计算。
 
@@ -183,6 +192,7 @@ def compare_sales(
         date_from=base_from,
         date_to=base_to,
         tz_name=tz_name,
+        view_all=view_all,
     )
     current_agg = aggregate_sales(
         session=session,
@@ -191,6 +201,7 @@ def compare_sales(
         date_from=current_from,
         date_to=current_to,
         tz_name=tz_name,
+        view_all=view_all,
     )
 
     return CompareSales(

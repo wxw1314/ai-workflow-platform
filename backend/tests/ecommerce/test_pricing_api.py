@@ -34,12 +34,16 @@ def test_preview_uses_owned_product_and_reports_missing_cost(
     url = f"{API}/pricing/products/{created.json()['id']}/preview"
     body = {"candidate_prices": ["100.00", "132.00"], "min_margin_percent": "15"}
 
-    # 请求头故意来自另一个用户，即使是超管也只能试算自己的商品。
-    assert (
-        client.post(url, headers=superuser_token_headers, json=body).status_code == 404
-    )
+    # 超级用户可只读试算其他租户的商品，结果与商品所有者一致。
+    superuser_preview = client.post(url, headers=superuser_token_headers, json=body)
+    assert superuser_preview.status_code == 200
     response = client.post(url, headers=normal_user_token_headers, json=body)
     assert response.status_code == 200
+    superuser_result = superuser_preview.json()
+    owner_result = response.json()
+    superuser_result.pop("calculated_at")
+    owner_result.pop("calculated_at")
+    assert superuser_result == owner_result
     result = response.json()
     assert result["current_price"] == "99.00"
     assert result["product_updated_at"]
@@ -102,9 +106,9 @@ def test_preview_uses_owned_product_and_reports_missing_cost(
             json=body | {"min_margin_percent": percent},
         )
         assert boundary.status_code == 200
-        assert {scenario["status"] for scenario in boundary.json()["scenarios"]} == {
-            expected
-        }
+        assert {
+            scenario["status"] for scenario in boundary.json()["scenarios"]
+        } == expected
 
     # 小额售价和高成本的组合仍应返回可复算的负毛利率。
     low_price = client.post(

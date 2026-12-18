@@ -37,7 +37,11 @@ def normalize_product_lookup(plan: AnalysisPlan, query: str) -> AnalysisPlan:
             args = dict(step.args)
             if product_id:
                 args.update(product_id=product_id, skip=0, limit=1)
-            elif args.get("product_id") is not None or args.get("sku") is not None:
+            elif (
+                args.get("product_id") is not None
+                or args.get("sku") is not None
+                or args.get("title") is not None
+            ):
                 # 精确筛选从首个匹配项开始，不能继承全量列表的猜测偏移。
                 args["skip"] = 0
             step = step.model_copy(update={"args": args})
@@ -53,7 +57,11 @@ def product_lookup_is_terminal(
     """精确详情查询不反复发现；跨平台 SKU 多候选时禁止任意选中后继续分析。"""
     if not plan.steps or any(
         step.tool != "query_products"
-        or not (step.args.get("product_id") or step.args.get("sku"))
+        or not (
+            step.args.get("product_id")
+            or step.args.get("sku")
+            or step.args.get("title")
+        )
         for step in plan.steps
     ):
         return False
@@ -71,10 +79,11 @@ def product_lookup_is_terminal(
         if not isinstance(data, dict):
             return False
         if (
-            step.args.get("sku")
+            (step.args.get("sku") or step.args.get("title"))
             and not step.args.get("product_id")
             and data.get("total", 0) > 1
         ):
+            # SKU 或名称子串匹配到多个候选时必须先确认，不能任意选一个继续分析。
             return True
     # 销量等问题还需要把真实 ID 交给下一轮；仅询问商品信息则直接成文。
     return not re.search(

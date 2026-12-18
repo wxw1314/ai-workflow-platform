@@ -32,7 +32,8 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import tools_condition
-from sqlmodel import Session
+from sqlalchemy import func
+from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.domains.analysis.agent_tools import (
@@ -40,6 +41,12 @@ from app.domains.analysis.agent_tools import (
     ToolCallGuard,
     build_analysis_tools,
 )
+from app.domains.analysis.masking import (
+    TokenAliasHydrator,
+    hydrate_text,
+    save_turn_reveal,
+)
+from app.domains.analysis.masking_models import AnalysisTurnReveal
 from app.domains.analysis.analysis_followup import (
     MAX_PLAN_REPLANS,
     analysis_question,
@@ -97,7 +104,7 @@ from app.domains.analysis.report_schemas import (
 
 logger = logging.getLogger(__name__)
 
-MAX_INPUT_QUERY_CHARS = 2000
+MAX_INPUT_QUERY_CHARS = 2000 # 用户输入长度上限
 
 # 单次分析最大递归轮次（模型轮 + 工具轮各算一次）
 ANALYSIS_RECURSION_LIMIT = 25
@@ -178,6 +185,8 @@ _SYSTEM_PROMPT = """
 ## 工作流程
 1. **理解意图**：准确理解用户的经营问题；不确定时先用一句话确认核心诉求。
 2. **规划调用**：按最小必要原则选择工具，先查商品/竞品 ID，再查具体指标。
+   用户只给商品名称时用 query_products(title=...) 子串定位；给 SKU 用 sku（可传工具返回的 s_ 别名）；给 UUID 用 product_id。
+   标题匹配到多个候选时先结合 platform 筛选或向用户确认，不得任意选一个。
 3. **确定性计算**：涉及变化率、价差或异常检测时，必须调用对应的计算工具，
    不要自行做除法或推断百分比。
 4. **验证证据**：交叉核对多个工具结果，检查数据是否一致。
@@ -400,6 +409,57 @@ class PlanState(TypedDict, total=False):
     followup_pending: list[str]
 
 
+def _alias_map_from_reveals(reveals: list[Any]) -> dict[str, str]:
+    """从揭示条目构建 别名→真实 SKU 映射。"""
+    mapping: dict[str, str] = {}
+    for entry in reveals or ():
+        if isinstance(entry, dict):
+            kind = entry.get("kind")
+            alias = entry.get("alias")
+            sku = entry.get("sku")
+        else:
+            kind = getattr(entry, "kind", None)
+            alias = getattr(entry, "alias", None)
+            sku = getattr(entry, "sku", None)
+        if kind == "alias" and alias and sku:
+            mapping[str(alias)] = str(sku)
+    return mapping
+
+
+def _reveal_payloads(guard: ToolCallGuard) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """提取本轮可落库的脱敏前 payload 与揭示表。"""
+    raw_payloads = [
+        {"tool": record.tool, "status": record.status, "raw_payload": record.raw_payload}
+        for record in guard.records
+        if getattr(record, "raw_payload", None) is not None
+    ]
+    reveals = [
+        entry.as_dict() if hasattr(entry, "as_dict") else entry
+        for entry in guard.reveals
+    ]
+    return raw_payloads, reveals
+
+
+def _save_turn_reveal(
+    session: Session,
+    owner_id: UUID,
+    thread_id: str,
+    guard: ToolCallGuard,
+) -> None:
+    """本轮结束前保存揭示表；turn_seq 为该 thread 已有行数 + 1。"""
+    count = session.exec(
+        select(func.count())
+        .select_from(AnalysisTurnReveal)
+        .where(
+            AnalysisTurnReveal.owner_id == owner_id,
+            AnalysisTurnReveal.thread_id == thread_id,
+        )
+    ).one()
+    turn_seq = int(count) + 1 if isinstance(count, (int,)) else 1
+    raw_payloads, reveals = _reveal_payloads(guard)
+    save_turn_reveal(session, owner_id, thread_id, turn_seq, raw_payloads, reveals)
+
+
 class AnalysisAgentService:
     """基于 LangGraph 的经营分析 Agent。
 
@@ -446,12 +506,13 @@ class AnalysisAgentService:
         session: Session,
         owner_id: UUID,
         guard: ToolCallGuard,
+        view_all: bool = False,
     ) -> list:
         """构造三类工具并共享同一个 ToolCallGuard。"""
-        context = QueryContext.for_owner(owner_id)
+        context = QueryContext.for_owner(owner_id, view_all=view_all)
         return (
             build_analysis_tools(session=session, context=context, guard=guard)
-            + build_computation_tools(guard=guard)
+            + build_computation_tools(guard=guard, session=session, context=context)
             + build_knowledge_tools(session=session, context=context, guard=guard)
         )
 
@@ -464,6 +525,7 @@ class AnalysisAgentService:
         checkpointer: BaseCheckpointSaver,
         thread_id: str = "",
         usage: UsageTracker | None = None,
+        view_all: bool = False,
     ):
         """按当前模式构造 LangGraph 图。"""
         tracker = usage if usage is not None else UsageTracker()
@@ -475,6 +537,7 @@ class AnalysisAgentService:
                 checkpointer=checkpointer,
                 thread_id=thread_id,
                 usage=tracker,
+                view_all=view_all,
             )
         return self._build_react_graph(
             session=session,
@@ -483,6 +546,7 @@ class AnalysisAgentService:
             checkpointer=checkpointer,
             thread_id=thread_id,
             usage=tracker,
+            view_all=view_all,
         )
 
     def _build_react_graph(
@@ -494,12 +558,14 @@ class AnalysisAgentService:
         checkpointer: BaseCheckpointSaver,
         thread_id: str,
         usage: UsageTracker,
+        view_all: bool = False,
     ):
         """ReAct 图：模型选工具 → ToolNode 执行 → 回到模型，直到不再调用工具。"""
         tools = self._build_all_tools(
             session=session,
             owner_id=owner_id,
             guard=guard,
+            view_all=view_all,
         )
         model_with_tools = self.chat_model.bind_tools(tools)
         budget = _get_budget(settings.BAIYOU_MODEL)
@@ -521,6 +587,7 @@ class AnalysisAgentService:
             full_messages = [SystemMessage(content=f"{_SYSTEM_PROMPT}\n{dates.prompt()}"), *history]
             response = await model_with_tools.ainvoke(full_messages)
             usage.record(response)
+            # 给工具格式化时间参数，避免模型输出的时间范围不符合工具要求。
             if isinstance(response, AIMessage) and response.tool_calls:
                 calls = []
                 for call in response.tool_calls:
@@ -651,12 +718,14 @@ class AnalysisAgentService:
         checkpointer: BaseCheckpointSaver,
         thread_id: str,
         usage: UsageTracker,
+        view_all: bool = False,
     ):
         """计划执行图：plan → tools → check → 有界续查或澄清 → synthesize。"""
         tools = self._build_all_tools(
             session=session,
             owner_id=owner_id,
             guard=guard,
+            view_all=view_all,
         )
         tools_by_name = {tool.name: tool for tool in tools}
         catalog = build_tool_catalog(tools)
@@ -922,6 +991,7 @@ class AnalysisAgentService:
         records: list | None,
         thread_id: str,
         pending_checks: list[str] | None = None,
+        reveals: list | None = None,
     ) -> AnalysisReport | None:
         """解析模型回答、必要时修复一次，再合成带证据的最终报告。
 
@@ -952,6 +1022,7 @@ class AnalysisAgentService:
             query=query,
             records=records,
             dropped=parsed.dropped,
+            reveals=reveals,
         )
         if report is None:
             logger.warning("report_finalize_failed thread=%s", thread_id)
@@ -975,6 +1046,7 @@ class AnalysisAgentService:
         query: str,
         thread_id: str,
         checkpointer: BaseCheckpointSaver,
+        view_all: bool = False,
     ) -> AsyncIterator[dict[str, Any]]:
         """在指定会话线程执行一轮分析，逐步产出可转为 SSE 的事件。
 
@@ -995,6 +1067,7 @@ class AnalysisAgentService:
             checkpointer=checkpointer,
             thread_id=thread_id,
             usage=usage,
+            view_all=view_all,
         )
         config = self._build_config(
             thread_id=thread_id,
@@ -1031,6 +1104,7 @@ class AnalysisAgentService:
         tool_messages: list[ToolMessage] = []
         pending_checks: list[str] = []
         final_message: AIMessage | None = None
+        hydrator = TokenAliasHydrator({})
         yield {"event": "start", "data": {}}
         producer = asyncio.create_task(produce_graph())
 
@@ -1057,7 +1131,10 @@ class AnalysisAgentService:
                     content = message_chunk.text
                     if isinstance(content, str) and content:
                         answer_parts.append(content)
-                        yield {"event": "token", "data": {"content": content}}
+                        hydrator.update(_alias_map_from_reveals(guard.reveals))
+                        visible = hydrator.feed(content)
+                        if visible:
+                            yield {"event": "token", "data": {"content": visible}}
 
                 elif part["type"] == "updates":
                     updates = part["data"]
@@ -1178,9 +1255,22 @@ class AnalysisAgentService:
 
             await producer
 
+            # 流结束时释放暂留的别名前缀尾部，避免丢字。
+            tail = hydrator.flush()
+            if tail:
+                yield {"event": "token", "data": {"content": tail}}
+
             # 优先采用最终节点消息，避免把模型在工具调用前说的过程性文字拼进最终报告。
             # 缺少最终节点消息时，使用已收集的 token 作为原有文本回退路径。
+            alias_map = _alias_map_from_reveals(guard.reveals)
             final_answer = final_message.text if final_message else "".join(answer_parts)
+            final_answer = hydrate_text(final_answer, alias_map)
+            try:
+                _save_turn_reveal(session, owner_id, thread_id, guard)
+            except Exception:  # noqa: BLE001 - 揭示表保存失败不能中断本轮回答
+                logger.exception(
+                    "analysis_turn_reveal_save_failed thread=%s", thread_id
+                )
             report = await self._finalize_report(
                 answer=final_answer,
                 query=query,
@@ -1188,6 +1278,7 @@ class AnalysisAgentService:
                 records=guard.records,
                 thread_id=thread_id,
                 pending_checks=pending_checks,
+                reveals=guard.reveals,
             )
 
             structured = report is not None
@@ -1248,6 +1339,7 @@ class AnalysisAgentService:
         query: str,
         thread_id: str,
         checkpointer: BaseCheckpointSaver,
+        view_all: bool = False,
     ) -> dict:
         """非流式执行经营分析 Agent，返回最终结论与工具调用摘要。"""
         if not query.strip():
@@ -1264,6 +1356,7 @@ class AnalysisAgentService:
             checkpointer=checkpointer,
             thread_id=thread_id,
             usage=usage,
+            view_all=view_all,
         )
 
         result = await graph.ainvoke(
@@ -1278,6 +1371,11 @@ class AnalysisAgentService:
         answer = result["messages"][-1].content
         if not isinstance(answer, str):
             answer = json.dumps(answer, ensure_ascii=False)
+        answer = hydrate_text(answer, _alias_map_from_reveals(guard.reveals))
+        try:
+            _save_turn_reveal(session, owner_id, thread_id, guard)
+        except Exception:  # noqa: BLE001 - 揭示表保存失败不能中断本轮回答
+            logger.exception("analysis_turn_reveal_save_failed thread=%s", thread_id)
 
         report = await self._finalize_report(
             answer=answer,
@@ -1286,6 +1384,7 @@ class AnalysisAgentService:
             records=guard.records,
             thread_id=thread_id,
             pending_checks=result.get("followup_pending"),
+            reveals=guard.reveals,
         )
 
         return {

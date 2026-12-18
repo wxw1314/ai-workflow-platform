@@ -88,6 +88,7 @@ def list_alerts_route(
         status=status,
         skip=skip,
         limit=limit,
+        view_all=current_user.is_superuser,
     )
 
 
@@ -98,7 +99,12 @@ def get_alert_route(
     alert_id: uuid.UUID,
 ) -> Any:
     try:
-        return get_alert(session=session, owner_id=current_user.id, alert_id=alert_id)
+        return get_alert(
+            session=session,
+            owner_id=current_user.id,
+            alert_id=alert_id,
+            view_all=current_user.is_superuser,
+        )
     except AlertNotFoundError:
         raise HTTPException(status_code=404, detail="Alert not found")
 
@@ -137,7 +143,11 @@ def list_recipients_route(
     session: SessionDep,
     current_user: CurrentUser,
 ) -> Any:
-    return list_recipients(session=session, owner_id=current_user.id)
+    return list_recipients(
+        session=session,
+        owner_id=current_user.id,
+        view_all=current_user.is_superuser,
+    )
 
 
 @router.post("/notification-recipients", response_model=RecipientPublic, status_code=201)

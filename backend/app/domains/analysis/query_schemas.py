@@ -53,6 +53,8 @@ class QueryContext:
     """
 
     owner_id: uuid.UUID
+    # 仅由服务端根据认证用户的 is_superuser 设置；模型/前端无法传入。
+    view_all: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.owner_id, uuid.UUID):
@@ -60,10 +62,17 @@ class QueryContext:
                 QueryErrorCode.invalid_argument,
                 "owner_id must be a UUID from the trusted auth context",
             )
+        if not isinstance(self.view_all, bool):
+            raise QueryError(
+                QueryErrorCode.invalid_argument,
+                "view_all must be a boolean from the trusted auth context",
+            )
 
     @classmethod
-    def for_owner(cls, owner_id: uuid.UUID) -> QueryContext:
-        return cls(owner_id=owner_id)
+    def for_owner(
+        cls, owner_id: uuid.UUID, *, view_all: bool = False
+    ) -> QueryContext:
+        return cls(owner_id=owner_id, view_all=view_all)
 
 
 class PageParams(BaseModel):

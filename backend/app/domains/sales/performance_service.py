@@ -41,15 +41,16 @@ def _fetch_rows(
     utc_from: datetime,
     utc_to: datetime,
     product_id: uuid.UUID | None = None,
+    view_all: bool = False,
 ) -> list[tuple[OrderItem, Order]]:
     """拉取区间内计入销售的全部明细（可选限定商品）。"""
     conditions = [
-        OrderItem.owner_id == owner_id,
-        Order.owner_id == owner_id,
         Order.status.in_(list(SALES_COUNTED_STATUSES)),  # type: ignore[attr-defined]
         Order.ordered_at >= utc_from,
         Order.ordered_at < utc_to,
     ]
+    if not view_all:
+        conditions = [OrderItem.owner_id == owner_id, Order.owner_id == owner_id, *conditions]
     if product_id is not None:
         conditions.append(OrderItem.product_id == product_id)
     stmt = (
@@ -75,6 +76,7 @@ def product_trend(
     date_from: date,
     date_to: date,
     tz_name: str | None = None,
+    view_all: bool = False,
 ) -> ProductTrend:
     """单商品按业务日展开趋势。
 
@@ -84,7 +86,7 @@ def product_trend(
     """
     tz = tz_name or settings.SHOP_TIMEZONE
     days_in_range = validate_range(date_from, date_to)
-    get_product(session=session, owner_id=owner_id, product_id=product_id)
+    get_product(session=session, owner_id=owner_id, product_id=product_id, view_all=view_all)
 
     utc_from, utc_to = _range_to_utc(date_from, date_to, tz)
     rows = _fetch_rows(
@@ -93,6 +95,7 @@ def product_trend(
         utc_from=utc_from,
         utc_to=utc_to,
         product_id=product_id,
+        view_all=view_all,
     )
 
     by_day: dict[date, dict[str, object]] = {}
@@ -143,6 +146,7 @@ def rank_products(
     limit: int = 10,
     offset: int = 0,
     tz_name: str | None = None,
+    view_all: bool = False,
 ) -> ProductRankResult:
     """多商品 Top/Bottom 排名。
 
@@ -165,14 +169,16 @@ def rank_products(
         owner_id=owner_id,
         utc_from=utc_from,
         utc_to=utc_to,
+        view_all=view_all,
     )
 
     # 商品元数据（title/sku/platform），排除 archived
+    product_stmt = select(Product)
+    if not view_all:
+        product_stmt = product_stmt.where(Product.owner_id == owner_id)
     products = {
         p.id: p
-        for p in session.exec(
-            select(Product).where(Product.owner_id == owner_id)
-        ).all()
+        for p in session.exec(product_stmt).all()
         if p.status != ProductStatus.archived
     }
 
@@ -239,6 +245,7 @@ def summarize_sales(
     date_from: date,
     date_to: date,
     tz_name: str | None = None,
+    view_all: bool = False,
 ) -> SalesSummary:
     """全部商品销售汇总：总销售额、总销量、总订单数、商品数、覆盖天数。
 
@@ -253,6 +260,7 @@ def summarize_sales(
         owner_id=owner_id,
         utc_from=utc_from,
         utc_to=utc_to,
+        view_all=view_all,
     )
 
     total_revenue = Decimal("0.00")

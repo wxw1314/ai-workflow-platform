@@ -50,6 +50,7 @@ def list_promotions_endpoint(
             status=status,
             skip=skip,
             limit=limit,
+            view_all=current_user.is_superuser,
         )
     except PromotionRangeError as e:
         raise HTTPException(status_code=422, detail=str(e))
@@ -64,7 +65,10 @@ def get_promotion_endpoint(
 ) -> Any:
     try:
         return get_promotion(
-            session=session, owner_id=current_user.id, promotion_id=promotion_id
+            session=session,
+            owner_id=current_user.id,
+            promotion_id=promotion_id,
+            view_all=current_user.is_superuser,
         )
     except PromotionNotFoundError:
         raise HTTPException(status_code=404, detail="Promotion not found")
@@ -89,6 +93,7 @@ def list_product_promotions_endpoint(
             start=start,
             end=end,
             statuses=status,
+            view_all=current_user.is_superuser,
         )
     except PromotionRangeError as e:
         raise HTTPException(status_code=422, detail=str(e))

@@ -45,6 +45,7 @@ def product_trend_endpoint(
             date_from=date_from,
             date_to=date_to,
             tz_name=tz,
+            view_all=current_user.is_superuser,
         )
     except ProductNotFoundError:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -76,6 +77,7 @@ def rank_products_endpoint(
             limit=limit,
             offset=offset,
             tz_name=tz,
+            view_all=current_user.is_superuser,
         )
     except DateRangeError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
@@ -99,6 +101,7 @@ def sales_summary_endpoint(
             date_from=date_from,
             date_to=date_to,
             tz_name=tz,
+            view_all=current_user.is_superuser,
         )
     except DateRangeError as exc:
         raise HTTPException(status_code=422, detail=str(exc))

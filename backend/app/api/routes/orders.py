@@ -48,6 +48,7 @@ def list_orders_endpoint(
         platform=platform,
         ordered_from=ordered_from,
         ordered_to=ordered_to,
+        view_all=current_user.is_superuser,
     )
     return OrdersPublic(
         data=[OrderPublic.model_validate(o) for o in orders], count=total
@@ -62,10 +63,16 @@ def get_order_endpoint(
 ) -> Any:
     try:
         order = get_order(
-            session=session, owner_id=current_user.id, order_id=order_id
+            session=session,
+            owner_id=current_user.id,
+            order_id=order_id,
+            view_all=current_user.is_superuser,
         )
         items = list_order_items(
-            session=session, owner_id=current_user.id, order_id=order_id
+            session=session,
+            owner_id=current_user.id,
+            order_id=order_id,
+            view_all=current_user.is_superuser,
         )
     except OrderNotFoundError:
         raise HTTPException(status_code=404, detail="Order not found")

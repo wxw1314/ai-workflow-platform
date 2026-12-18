@@ -39,6 +39,7 @@ def aggregate_sales_endpoint(
             date_from=date_from,
             date_to=date_to,
             tz_name=tz,
+            view_all=current_user.is_superuser,
         )
     except ProductNotFoundError:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -73,6 +74,7 @@ def compare_sales_endpoint(
             current_to=current_to,
             allow_overlap=allow_overlap,
             tz_name=tz,
+            view_all=current_user.is_superuser,
         )
     except ProductNotFoundError:
         raise HTTPException(status_code=404, detail="Product not found")

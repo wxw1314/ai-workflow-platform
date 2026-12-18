@@ -56,7 +56,9 @@ def product_store():
         connection.execute("PRAGMA foreign_keys=ON")
 
     metadata = MetaData()
-    for model in (User, Product):
+    from app.domains.analysis.masking_models import AnalysisSkuAlias
+
+    for model in (User, Product, AnalysisSkuAlias):
         table = model.__table__.to_metadata(metadata)
         for constraint in list(table.constraints):
             if isinstance(constraint, CheckConstraint) and " ~ " in str(
@@ -301,3 +303,39 @@ def test_exact_lookup_graph_stops_or_continues_to_real_sales_tool(
         if scenario == "sku_ambiguous":
             prompt = service.chat_model.ainvoke.await_args.args[0]
             assert any("确认平台" in message.content for message in prompt)
+
+
+def test_title_lookup_is_terminal_and_resets_skip(product_store):
+    """用户只给商品名称时，query_products(title=...) 一次定位即可成文，且不从猜测页码开始。"""
+    from app.domains.analysis.product_lookup import product_lookup_is_terminal
+
+    plan = AnalysisPlan(
+        steps=[
+            PlanStep(
+                tool="query_products",
+                args={"title": "目标保温杯", "skip": 80},
+                purpose="定位商品",
+            )
+        ]
+    )
+    normalized = normalize_product_lookup(plan, "目标保温杯是什么商品")
+    assert normalized.steps[0].args["skip"] == 0
+    assert normalized.steps[0].args["title"] == "目标保温杯"
+    from langchain_core.messages import ToolMessage
+
+    message = ToolMessage(
+        name="query_products",
+        tool_call_id="t1",
+        content=json.dumps(
+            {"ok": True, "data": {"total": 1, "items": [{"title": "目标保温杯"}]}}
+        ),
+    )
+    assert product_lookup_is_terminal(normalized, "目标保温杯是什么商品", [message])
+    ambiguous = ToolMessage(
+        name="query_products",
+        tool_call_id="t2",
+        content=json.dumps({"ok": True, "data": {"total": 2, "items": []}}),
+    )
+    assert product_lookup_is_terminal(
+        normalized, "目标保温杯最近7天的销量怎么样", [ambiguous]
+    )

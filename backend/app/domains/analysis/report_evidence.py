@@ -27,6 +27,7 @@ from app.domains.analysis.evidence_schemas import (
     EvidenceBundle,
     EvidenceItem,
     EvidencePeriod,
+    PricingEvidenceSource,
     SalesEvidenceSource,
 )
 from app.domains.analysis.report_schemas import (
@@ -38,6 +39,7 @@ from app.domains.analysis.report_schemas import (
     ReportSection,
     ReportStatus,
 )
+from app.domains.analysis.masking import hydrate_text
 from app.domains.competitors.analysis_schemas import PriceChange, ProductPriceGap
 from app.domains.competitors.snapshot_schemas import CompetitorSnapshotPublic
 from app.domains.sales.stats_schemas import AggregateSales, CompareSales
@@ -147,7 +149,21 @@ def _price_item(point, subject_id, *, snapshot_id, demo=False) -> EvidenceItem |
     )
 
 
-def _items_for(tool_name: str, source: object, data: object) -> Iterator[EvidenceItem]:
+def _to_index_price(value: object) -> object:
+    """原始 payload 的绝对价格 → 价格指数（证据保持 price_index 口径）。"""
+    if value is None:
+        return None
+    from app.domains.analysis import masking_policy as policy
+
+    try:
+        return policy.price_index(Decimal(str(value)))
+    except Exception:  # noqa: BLE001
+        return value
+
+
+def _items_for(
+    tool_name: str, source: object, data: object, *, from_raw: bool = False
+) -> Iterator[EvidenceItem]:
     """按工具名和结果来源解析业务证据；未知来源不产生证据。"""
     # 同时检查工具名和来源，再按业务结果的 schema 解析，防止其他工具的字段被误认成证据。
     # 双期销售分别保留基期与当前期，竞品对比从返回值中提取可追溯到快照的观测价。
@@ -160,7 +176,10 @@ def _items_for(tool_name: str, source: object, data: object) -> Iterator[Evidenc
             yield from _sales_items(comparison.current_period)
         case ("query_competitor_snapshots", "competitors.snapshots"):
             for raw in data["items"]:
-                point = CompetitorSnapshotPublic.model_validate(raw)
+                raw_copy = dict(raw)
+                if from_raw and raw_copy.get("price") is not None:
+                    raw_copy["price"] = _to_index_price(raw_copy["price"])
+                point = CompetitorSnapshotPublic.model_validate(raw_copy)
                 item = _price_item(
                     point,
                     point.competitor_product_id,
@@ -173,6 +192,10 @@ def _items_for(tool_name: str, source: object, data: object) -> Iterator[Evidenc
             change = PriceChange.model_validate(data)
             for point in (change.base, change.current):
                 if point is not None:
+                    if from_raw and point.price is not None:
+                        point = point.model_copy(
+                            update={"price": _to_index_price(point.price)}
+                        )
                     item = _price_item(
                         point,
                         change.competitor_product_id,
@@ -180,17 +203,104 @@ def _items_for(tool_name: str, source: object, data: object) -> Iterator[Evidenc
                     )
                     if item is not None:
                         yield item
+        case ("query_refund_rate", "sales.refund_rate"):
+            item = _refund_evidence_item(data)
+            if item is not None:
+                yield item
+        case ("query_margin_cushion", "pricing.margin_cushion"):
+            item = _margin_evidence_item(data)
+            if item is not None:
+                yield item
         case ("compare_competitor_prices", "competitors.price_gap"):
             gap = ProductPriceGap.model_validate(data)
             for entry in gap.items:
                 if entry.latest is not None:
+                    latest = entry.latest
+                    if from_raw and latest.price is not None:
+                        latest = latest.model_copy(
+                            update={"price": _to_index_price(latest.price)}
+                        )
                     item = _price_item(
-                        entry.latest,
+                        latest,
                         entry.competitor_product_id,
-                        snapshot_id=entry.latest.snapshot_id,
+                        snapshot_id=latest.snapshot_id,
                     )
                     if item is not None:
                         yield item
+
+
+
+def _refund_evidence_item(data: object) -> EvidenceItem | None:
+    """退款率证据：真实比率、ratio 单位；仅 computed 且有覆盖率时生成。"""
+    if not isinstance(data, dict):
+        return None
+    if data.get("status") != "computed" or data.get("refund_rate") is None:
+        return None
+    product_id = data.get("product_id")
+    date_from = data.get("date_from")
+    date_to = data.get("date_to")
+    if not (product_id and date_from and date_to):
+        return None
+    from datetime import date as _date
+
+    d_from = _date.fromisoformat(str(date_from))
+    d_to = _date.fromisoformat(str(date_to))
+    tz = ZoneInfo(settings.SHOP_TIMEZONE)
+    period = EvidencePeriod(
+        start=datetime.combine(d_from, time.min, tz),
+        end=datetime.combine(d_to + timedelta(days=1), time.min, tz),
+    )
+    coverage_days = int(data.get("coverage_days") or 0)
+    days_in_range = int(data.get("days_in_range") or 0)
+    limitations: list[str] = []
+    status = "available"
+    if days_in_range and coverage_days < days_in_range:
+        status = "partial"
+        limitations.append(
+            f"only {coverage_days} of {days_in_range} day(s) have both revenue and refund data"
+        )
+    from uuid import UUID
+
+    return EvidenceItem(
+        id=f"refund.{product_id}.{date_from}.{date_to}",
+        metric="refund_rate",
+        subject_id=UUID(str(product_id)),
+        definition=data.get("definition")
+        or "refund rate = sum(refund_amount) / sum(revenue)",
+        period=period,
+        value=Decimal(str(data["refund_rate"])),
+        unit="ratio",
+        source=SalesEvidenceSource(kind="sales_orders"),
+        status=status,
+        limitations=tuple(limitations),
+    )
+
+
+def _margin_evidence_item(data: object) -> EvidenceItem | None:
+    """毛利安全垫证据：真实比率、ratio 单位；缺成本/标价时不生成。"""
+    if not isinstance(data, dict):
+        return None
+    if data.get("status") != "computed" or data.get("cushion_rate") is None:
+        return None
+    product_id = data.get("product_id")
+    if not product_id:
+        return None
+    from datetime import UTC as _UTC
+    from uuid import UUID
+
+    now = datetime.now(_UTC)
+    return EvidenceItem(
+        id=f"margin.{product_id}",
+        metric="margin_cushion",
+        subject_id=UUID(str(product_id)),
+        definition=data.get("definition")
+        or "margin cushion = (list_price - unit_cost - total_fees) / list_price",
+        period=EvidencePeriod(start=now, end=now),
+        value=Decimal(str(data["cushion_rate"])),
+        unit="ratio",
+        source=PricingEvidenceSource(kind="pricing_cost"),
+        status="available",
+    )
 
 
 def _project(message: ToolMessage) -> Iterator[EvidenceItem]:
@@ -218,22 +328,62 @@ def evidence_ids_for_tool(tool_name: str, payload: object) -> list[str]:
     return [item.id for item in items]
 
 
-def build_report_evidence(messages: Iterable[ToolMessage]) -> EvidenceBundle | None:
+def _project_record(record: object) -> Iterator[EvidenceItem]:
+    """从 ToolCallRecord.raw_payload（裁剪后、脱敏前的完整 payload）重建证据。"""
+    if getattr(record, "status", "ok") != "ok":
+        return
+    raw_payload = getattr(record, "raw_payload", None)
+    tool_name = getattr(record, "tool", None)
+    if not isinstance(raw_payload, dict) or not tool_name:
+        return
+    source = raw_payload.get("source")
+    if source is None:
+        return
+    yield from _items_for(
+        str(tool_name), source, raw_payload.get("data"), from_raw=True
+    )
+
+
+def build_report_evidence(
+    messages: Iterable[ToolMessage],
+    *,
+    records: Iterable[object] | None = None,
+) -> EvidenceBundle | None:
     """汇总本轮工具消息的证据，按证据 ID 去重，最多保留 100 项。
 
+    records 中的 raw_payload（脱敏前完整 payload）优先于 ToolMessage.content：
+    模型看到的 ToolMessage 已是脱敏版，只有 raw_payload 保留真实数值。
     单条工具结果解析失败时继续处理其他结果，并记录日志。整轮无可提取证据时返回 None。
     """
     items: dict[str, EvidenceItem] = {}
+
+    def _merge(found: Iterable[EvidenceItem]) -> EvidenceBundle | None:
+        for item in found:
+            # 快照在同一轮可能被查询和比价重复引用，按证据 ID 合并。
+            # 已带限制的记录会保留，避免后续的普通观测覆盖限制。
+            previous = items.get(item.id)
+            if previous is None or previous.status == "available":
+                items[item.id] = item
+            if len(items) == 100:
+                return EvidenceBundle(items=tuple(items.values()))
+        return None
+
+    for record in records or ():
+        try:
+            full = _merge(_project_record(record))
+        except (ValidationError, ValueError, KeyError, TypeError, OverflowError) as exc:
+            logger.warning(
+                "report_evidence_skipped tool=%s error=%s",
+                getattr(record, "tool", "unknown"),
+                type(exc).__name__,
+            )
+            continue
+        if full is not None:
+            return full
+
     for message in messages:
         try:
-            for item in _project(message):
-                # 快照在同一轮可能被查询和比价重复引用，按证据 ID 合并。
-                # 已带限制的记录会保留，避免后续的普通观测覆盖限制。
-                previous = items.get(item.id)
-                if previous is None or previous.status == "available":
-                    items[item.id] = item
-                if len(items) == 100:
-                    return EvidenceBundle(items=tuple(items.values()))
+            full = _merge(_project(message))
         except (ValidationError, ValueError, KeyError, TypeError, OverflowError) as exc:
             logger.warning(
                 "report_evidence_skipped tool=%s error=%s",
@@ -241,6 +391,8 @@ def build_report_evidence(messages: Iterable[ToolMessage]) -> EvidenceBundle | N
                 type(exc).__name__,
             )
             continue
+        if full is not None:
+            return full
     return EvidenceBundle(items=tuple(items.values())) if items else None
 
 
@@ -291,15 +443,41 @@ def derive_status(
     return ReportStatus.complete
 
 
+# 模型看到的销售指标是指数（GMV 1000 / 数量 100 = 100）；证据保留真实值。
+_INDEX_BASE_BY_METRIC = {
+    "total_revenue": Decimal("1000"),
+    "total_units_sold": Decimal("100"),
+    "order_count": Decimal("100"),
+}
+
+
+def _index_value(value: object, metric: str) -> Decimal | None:
+    base = _INDEX_BASE_BY_METRIC.get(metric)
+    if base is None or value is None:
+        return None
+    try:
+        return (Decimal(str(value)) / base * Decimal("100")).quantize(Decimal("0.01"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _verified_metrics(
-    metrics: Iterable[DraftMetric], items: dict[str, EvidenceItem]
+    metrics: Iterable[DraftMetric],
+    items: dict[str, EvidenceItem],
+    reveals_by_id: dict[str, dict] | None = None,
 ) -> tuple[tuple[ReportMetric, ...], tuple[str, ...]]:
-    """逐项核对模型指标，返回通过核对的指标和被丢弃原因。"""
+    """逐项核对模型指标，返回通过核对的指标和被丢弃原因。
+
+    模型看到的工具结果是脱敏版（销售指标为指数、价格指数）。若模型填的数值
+    与证据真实值不等，则按该证据的模型可见值（指数）再比对一次；通过核对后
+    指标卡输出证据的真实值，单位/币种同样以证据为准。
+    """
     # 依次核对证据状态、指标名、Decimal 数值、单位和币种。若模型指定了引用，
     # 引用必须解析到同一条证据。只有唯一匹配才输出指标卡。
     kept: list[ReportMetric] = []
     dropped: list[str] = []
     seen_names: set[str] = set()
+    reveals = reveals_by_id or {}
     for index, metric in enumerate(metrics):
         if metric.value is None or not metric.unit:
             dropped.append(f"metric[{index}]:missing_value_or_unit")
@@ -314,28 +492,47 @@ def _verified_metrics(
             dropped.append(f"metric[{index}]:invalid_value")
             continue
         resolved = _resolve_ref(metric.evidence_id, items)
-        matches = [
+        candidates = [
             item
             for item in items.values()
             if item.status in {"available", "partial"}
             and item.metric == metric.name
-            and item.value == value
-            and item.unit == metric.unit
-            and item.currency == metric.currency
             and (resolved is None or item.id == resolved)
         ]
+        matches: list[EvidenceItem] = []
+        for item in candidates:
+            if (
+                item.value == value
+                and item.unit == metric.unit
+                and item.currency == metric.currency
+            ):
+                matches.append(item)
+                continue
+            reveal = reveals.get(item.id) or {}
+            allowed: set[Decimal] = set()
+            if reveal.get("model_value") is not None:
+                try:
+                    allowed.add(Decimal(str(reveal["model_value"])))
+                except (ArithmeticError, ValueError):
+                    pass
+            index_value = _index_value(item.value, item.metric)
+            if index_value is not None:
+                allowed.add(index_value)
+            if allowed and value in allowed:
+                matches.append(item)
         if len(matches) != 1:
             dropped.append(f"metric[{index}]:no_matching_evidence")
             continue
+        item = matches[0]
         try:
             kept.append(
                 ReportMetric(
                     name=metric.name,
                     label=metric.label,
-                    value=metric.value,
-                    unit=metric.unit,
-                    currency=metric.currency,
-                    evidence_id=matches[0].id,
+                    value=str(item.value),
+                    unit=item.unit,
+                    currency=item.currency,
+                    evidence_id=item.id,
                 )
             )
             seen_names.add(metric.name)
@@ -420,6 +617,38 @@ def _limitation_texts(
     return reasons
 
 
+def _alias_map_from_reveals(reveals: Iterable[object] | None) -> dict[str, str]:
+    """从揭示条目（dict 或 RevealEntry）构建 别名→真实 SKU 映射。"""
+    mapping: dict[str, str] = {}
+    for entry in reveals or ():
+        if isinstance(entry, dict):
+            kind, alias, sku = entry.get("kind"), entry.get("alias"), entry.get("sku")
+        else:
+            kind = getattr(entry, "kind", None)
+            alias = getattr(entry, "alias", None)
+            sku = getattr(entry, "sku", None)
+        if kind == "alias" and alias and sku:
+            mapping[str(alias)] = str(sku)
+    return mapping
+
+
+def _reveals_by_id(reveals: Iterable[object] | None) -> dict[str, dict]:
+    result: dict[str, dict] = {}
+    for entry in reveals or ():
+        if isinstance(entry, dict):
+            data = entry
+        elif hasattr(entry, "as_dict"):
+            data = entry.as_dict()
+        else:
+            data = {
+                key: getattr(entry, key, None)
+                for key in ("kind", "evidence_id", "metric", "value", "unit", "currency", "model_value")
+            }
+        if data.get("kind") == "evidence" and data.get("evidence_id"):
+            result[str(data["evidence_id"])] = data
+    return result
+
+
 def finalize_report(
     draft: ReportDraft,
     messages: Iterable[ToolMessage],
@@ -427,19 +656,36 @@ def finalize_report(
     query: str,
     records: Iterable[object] | None = None,
     dropped: tuple[str, ...] = (),
+    reveals: Iterable[object] | None = None,
 ) -> AnalysisReport | None:
     """把模型草稿与本轮工具证据合成最终报告；无法合成时返回 None。
 
     证据包由工具结果重建，模型自报的证据包和状态一律忽略。
     推断与指标只有通过证据核对才保留为结构化内容。dropped 是归一化阶段
     已经丢弃的条目原因，必须计入状态和限制说明，不能静默消失。
+    reveals 提供本轮别名映射：正文与段落中的 SKU 别名会还原为真实 SKU；
+    指标先与证据真实值核对，再与模型可见的指数值核对，最终输出真实值。
     """
-    bundle = build_report_evidence(messages)
+    records_list = list(records) if records is not None else None
+    bundle = build_report_evidence(messages, records=records_list)
     items = {item.id: item for item in bundle.items} if bundle else {}
 
-    metrics, dropped_reasons = _verified_metrics(draft.metrics, items)
+    reveals_list = list(reveals) if reveals is not None else None
+    metrics, dropped_reasons = _verified_metrics(
+        draft.metrics, items, _reveals_by_id(reveals_list)
+    )
     sections, demoted, dropped_sections = _resolve_sections(draft.sections, items)
-    records_list = list(records) if records is not None else None
+    alias_map = _alias_map_from_reveals(reveals_list)
+    conclusion = draft.conclusion
+    if alias_map:
+        if conclusion:
+            conclusion = hydrate_text(conclusion, alias_map)
+        sections = tuple(
+            section.model_copy(
+                update={"text": hydrate_text(section.text, alias_map)}
+            )
+            for section in sections
+        )
 
     # 归一化阶段丢弃的指标同样要计入不完整状态。
     normalized_metric_drops = sum(
@@ -481,7 +727,7 @@ def finalize_report(
     if dropped_reasons:
         logger.warning("report_metrics_dropped reasons=%s", ",".join(dropped_reasons))
 
-    if not draft.conclusion:
+    if not conclusion:
         logger.warning("report_finalize_missing_conclusion")
         return None
 
@@ -489,7 +735,7 @@ def finalize_report(
         return AnalysisReport(
             query=query or draft.query,
             status=status,
-            conclusion=draft.conclusion,
+            conclusion=conclusion,
             metrics=metrics,
             sections=sections,
             evidence_bundle=bundle,

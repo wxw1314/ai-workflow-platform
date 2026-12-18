@@ -61,6 +61,7 @@ def list_monitoring_tasks(
         status=status,
         skip=skip,
         limit=limit,
+        view_all=current_user.is_superuser,
     )
 
 
@@ -71,7 +72,12 @@ def get_monitoring_task(
     task_id: uuid.UUID,
 ) -> Any:
     try:
-        return get_task(session=session, owner_id=current_user.id, task_id=task_id)
+        return get_task(
+            session=session,
+            owner_id=current_user.id,
+            task_id=task_id,
+            view_all=current_user.is_superuser,
+        )
     except MonitoringTaskNotFoundError:
         raise HTTPException(status_code=404, detail="Monitoring task not found")
 
@@ -150,6 +156,7 @@ def list_monitoring_task_runs(
             task_id=task_id,
             skip=skip,
             limit=limit,
+            view_all=current_user.is_superuser,
         )
     except MonitoringTaskNotFoundError:
         raise HTTPException(status_code=404, detail="Monitoring task not found")

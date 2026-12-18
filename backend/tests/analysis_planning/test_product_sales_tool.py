@@ -90,8 +90,10 @@ def test_product_sales_serializes_real_value_envelope(
 
     assert result["ok"] is True, result
     assert result["source"] == "sales.aggregate"
-    assert result["data"]["total_units_sold"] == units
-    assert Decimal(result["data"]["total_revenue"]) == revenue
+    # 脱敏契约：GMV/件数/订单以指数返回（GMV 1000 元、件数 100 件、订单 100 单 = 100）
+    assert Decimal(result["data"]["units_index"]) == Decimal(units) * 100 / Decimal(100)
+    assert Decimal(result["data"]["gmv_index"]) == revenue * 100 / Decimal(1000)
+    assert Decimal(result["data"]["orders_index"]) == Decimal(int(has_sales)) * 100 / Decimal(100)
     aggregate_query.assert_called_once_with(
         session=session,
         owner_id=owner_id,
@@ -110,7 +112,12 @@ def test_product_sales_serializes_real_value_envelope(
         assert result["trend"]["source"] == "sales.trend"
         assert result["trend"]["period"] == result["period"]
         assert result["trend"]["is_empty"] is (not has_sales)
-        assert result["trend"]["data"] == trend.model_dump(mode="json")
+        points = result["trend"]["data"]["points"]
+        assert len(points) == len(trend.points)
+        for got, expected in zip(points, trend.points, strict=True):
+            assert got["business_date"] == expected.business_date.isoformat()
+            assert Decimal(got["units_index"]) == (expected.units_sold or 0) * 100 / Decimal(100)
+            assert Decimal(got["revenue_index"]) == (expected.revenue or 0) * 100 / Decimal(1000)
     else:
         trend_query.assert_not_called()
         assert "trend" not in result

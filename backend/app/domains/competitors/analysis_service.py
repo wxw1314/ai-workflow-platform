@@ -87,12 +87,18 @@ def _snapshot_point(
     owner_id: uuid.UUID,
     snapshot: CompetitorSnapshot,
     now: datetime,
+    *,
+    view_all: bool = False,
 ) -> SnapshotPoint:
     observed_at = _as_utc(snapshot.observed_at)
     collected_at = _as_utc(snapshot.collected_at)
     age = max(0, int((now - collected_at).total_seconds()))
     conflicts = conflict_times(
-        session, owner_id, snapshot.competitor_product_id, {observed_at}
+        session,
+        owner_id,
+        snapshot.competitor_product_id,
+        {observed_at},
+        view_all=view_all,
     )
     return SnapshotPoint(
         snapshot_id=snapshot.id,
@@ -135,11 +141,13 @@ def _get_snapshot(
     owner_id: uuid.UUID,
     competitor_product_id: uuid.UUID,
     snapshot_id: uuid.UUID,
+    *,
+    view_all: bool = False,
 ) -> CompetitorSnapshot:
     snapshot = session.get(CompetitorSnapshot, snapshot_id)
     if (
         snapshot is None
-        or snapshot.owner_id != owner_id
+        or (not view_all and snapshot.owner_id != owner_id)
         or snapshot.competitor_product_id != competitor_product_id
     ):
         raise SnapshotNotFoundError(snapshot_id)
@@ -151,16 +159,20 @@ def _latest_priced_ok_snapshots(
     owner_id: uuid.UUID,
     competitor_product_id: uuid.UUID,
     limit: int,
+    *,
+    view_all: bool = False,
 ) -> list[CompetitorSnapshot]:
     """按观测时间倒序取 status=ok 且价格非空的快照；缺失不补 0。"""
+    conditions = [
+        CompetitorSnapshot.competitor_product_id == competitor_product_id,
+        CompetitorSnapshot.status == SnapshotStatus.ok,
+        CompetitorSnapshot.price.is_not(None),  # type: ignore[union-attr]
+    ]
+    if not view_all:
+        conditions.insert(0, CompetitorSnapshot.owner_id == owner_id)
     stmt = (
         select(CompetitorSnapshot)
-        .where(
-            CompetitorSnapshot.owner_id == owner_id,
-            CompetitorSnapshot.competitor_product_id == competitor_product_id,
-            CompetitorSnapshot.status == SnapshotStatus.ok,
-            CompetitorSnapshot.price.is_not(None),  # type: ignore[union-attr]
-        )
+        .where(*conditions)
         .order_by(
             CompetitorSnapshot.observed_at.desc(),  # type: ignore[attr-defined]
             CompetitorSnapshot.collected_at.desc(),  # type: ignore[attr-defined]
@@ -179,6 +191,7 @@ def compute_price_change(
     base_snapshot_id: uuid.UUID | None = None,
     current_snapshot_id: uuid.UUID | None = None,
     now: datetime | None = None,
+    view_all: bool = False,
 ) -> PriceChange:
     """计算两个快照间的绝对变化、百分比变化和采集间隔。
 
@@ -190,6 +203,7 @@ def compute_price_change(
         session=session,
         owner_id=owner_id,
         competitor_product_id=competitor_product_id,
+        view_all=view_all,
     )
     now = _as_utc(now or datetime.now(UTC))
     threshold_seconds = int(FRESHNESS_THRESHOLD.total_seconds())
@@ -201,10 +215,18 @@ def compute_price_change(
 
     if base_snapshot_id is not None and current_snapshot_id is not None:
         base = _get_snapshot(
-            session, owner_id, competitor_product_id, base_snapshot_id
+            session,
+            owner_id,
+            competitor_product_id,
+            base_snapshot_id,
+            view_all=view_all,
         )
         current = _get_snapshot(
-            session, owner_id, competitor_product_id, current_snapshot_id
+            session,
+            owner_id,
+            competitor_product_id,
+            current_snapshot_id,
+            view_all=view_all,
         )
         if base.id == current.id:
             raise InvalidComparisonError("base and current snapshot must differ")
@@ -217,7 +239,11 @@ def compute_price_change(
         pair = list(
             reversed(
                 _latest_priced_ok_snapshots(
-                    session, owner_id, competitor_product_id, 2
+                    session,
+                    owner_id,
+                    competitor_product_id,
+                    2,
+                    view_all=view_all,
                 )
             )
         )
@@ -235,7 +261,7 @@ def compute_price_change(
             ],
         )
     if len(pair) < 2:
-        only = _snapshot_point(session, owner_id, pair[0], now)
+        only = _snapshot_point(session, owner_id, pair[0], now, view_all=view_all)
         return PriceChange(
             competitor_product_id=competitor_product_id,
             status="not_computable",
@@ -251,8 +277,8 @@ def compute_price_change(
         )
 
     base, current = pair
-    base_point = _snapshot_point(session, owner_id, base, now)
-    current_point = _snapshot_point(session, owner_id, current, now)
+    base_point = _snapshot_point(session, owner_id, base, now, view_all=view_all)
+    current_point = _snapshot_point(session, owner_id, current, now, view_all=view_all)
     limitations = [
         *_point_limitations(base_point),
         *_point_limitations(current_point),
@@ -321,12 +347,15 @@ def _gap_item(
     own_price: Decimal | None,
     own_currency: str,
     now: datetime,
+    view_all: bool = False,
 ) -> PriceGapItem:
     latest_row = _latest_priced_ok_snapshots(
-        session, owner_id, competitor_product.id, 1
+        session, owner_id, competitor_product.id, 1, view_all=view_all
     )
     latest = (
-        _snapshot_point(session, owner_id, latest_row[0], now) if latest_row else None
+        _snapshot_point(session, owner_id, latest_row[0], now, view_all=view_all)
+        if latest_row
+        else None
     )
     limitations: list[str] = []
 
@@ -381,23 +410,28 @@ def compute_price_gap(
     owner_id: uuid.UUID,
     product_id: uuid.UUID,
     now: datetime | None = None,
+    view_all: bool = False,
 ) -> ProductPriceGap:
     """自有商品当前标价与全部 active 关联竞品商品最新 ok 快照的价差。
 
     - 跨租户商品抛 ProductNotFoundError。
     - 关联数超过 MAX_COMPARE_ITEMS 抛 CompareLimitError，不静默截断。
     """
-    product = get_product(session=session, owner_id=owner_id, product_id=product_id)
+    product = get_product(
+        session=session, owner_id=owner_id, product_id=product_id, view_all=view_all
+    )
     now = _as_utc(now or datetime.now(UTC))
 
+    link_conditions = [
+        CompetitorProductLink.product_id == product_id,
+        CompetitorProductLink.status == LinkStatus.active,
+    ]
+    if not view_all:
+        link_conditions.insert(0, CompetitorProductLink.owner_id == owner_id)
     links = list(
         session.exec(
             select(CompetitorProductLink)
-            .where(
-                CompetitorProductLink.owner_id == owner_id,
-                CompetitorProductLink.product_id == product_id,
-                CompetitorProductLink.status == LinkStatus.active,
-            )
+            .where(*link_conditions)
             .order_by(
                 CompetitorProductLink.created_at,  # type: ignore[arg-type]
                 CompetitorProductLink.id,  # type: ignore[arg-type]
@@ -413,7 +447,9 @@ def compute_price_gap(
     items: list[PriceGapItem] = []
     for link in links:
         competitor_product = session.get(CompetitorProduct, link.competitor_product_id)
-        if competitor_product is None or competitor_product.owner_id != owner_id:
+        if competitor_product is None or (
+            not view_all and competitor_product.owner_id != owner_id
+        ):
             continue
         competitor = session.get(Competitor, competitor_product.competitor_id)
         items.append(
@@ -426,6 +462,7 @@ def compute_price_gap(
                 own_price=product.list_price,
                 own_currency=product.currency,
                 now=now,
+                view_all=view_all,
             )
         )
 

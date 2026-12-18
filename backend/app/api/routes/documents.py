@@ -23,11 +23,13 @@ def get_owned_knowledge_base(
     session: SessionDep,
     knowledge_base_id: UUID,
     user_id: UUID,
+    view_all: bool = False,
 ):
     knowledge_base = crud.get_knowledge_base(
         session=session,
         knowledge_base_id=knowledge_base_id,
         owner_id=user_id,
+        view_all=view_all,
     )
 
     if not knowledge_base:
@@ -138,6 +140,7 @@ def read_documents(
         session=session,
         knowledge_base_id=knowledge_base_id,
         user_id=current_user.id,
+        view_all=current_user.is_superuser,
     )
 
     if skip < 0 or limit < 1 or limit > 100:
@@ -176,6 +179,7 @@ def read_document(
         session=session,
         knowledge_base_id=knowledge_base_id,
         user_id=current_user.id,
+        view_all=current_user.is_superuser,
     )
 
     document = crud.get_document(
@@ -302,6 +306,7 @@ def read_document_chunks(
         session=session,
         knowledge_base_id=knowledge_base_id,
         user_id=current_user.id,
+        view_all=current_user.is_superuser,
     )
 
     document = crud.get_document(

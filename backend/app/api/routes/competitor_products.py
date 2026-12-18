@@ -78,6 +78,7 @@ def list_competitor_products(
         limit=limit,
         competitor_id=competitor_id,
         status=status,
+        view_all=current_user.is_superuser,
     )
     return CompetitorProductsPublic(data=items, count=total)
 
@@ -91,6 +92,7 @@ def get_competitor_product_endpoint(
             session=session,
             owner_id=current_user.id,
             competitor_product_id=competitor_product_id,
+            view_all=current_user.is_superuser,
         )
     except CompetitorProductNotFoundError:
         raise HTTPException(status_code=404, detail="Competitor product not found")
@@ -181,6 +183,7 @@ def list_links(
             skip=skip,
             limit=limit,
             status=status,
+            view_all=current_user.is_superuser,
         )
     except CompetitorProductNotFoundError:
         raise HTTPException(status_code=404, detail="Competitor product not found")

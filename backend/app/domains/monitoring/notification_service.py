@@ -94,10 +94,11 @@ def list_recipients(
     session: Session,
     owner_id: uuid.UUID,
     include_inactive: bool = False,
+    view_all: bool = False,
 ) -> list[RecipientPublic]:
-    q = select(NotificationRecipient).where(
-        NotificationRecipient.owner_id == owner_id
-    )
+    q = select(NotificationRecipient)
+    if not view_all:
+        q = q.where(NotificationRecipient.owner_id == owner_id)
     if not include_inactive:
         q = q.where(NotificationRecipient.is_active == True)  # noqa: E712
     rows = list(session.exec(q).all())
@@ -215,11 +216,14 @@ def list_notification_logs(
     alert_id: uuid.UUID | None = None,
     skip: int = 0,
     limit: int = 20,
+    view_all: bool = False,
 ) -> list[object]:
     from app.domains.monitoring.alert_schemas import NotificationLogPublic
 
     limit = min(limit, 100)
-    q = select(NotificationLog).where(NotificationLog.owner_id == owner_id)
+    q = select(NotificationLog)
+    if not view_all:
+        q = q.where(NotificationLog.owner_id == owner_id)
     if alert_id is not None:
         q = q.where(NotificationLog.alert_id == alert_id)
     rows = list(

@@ -46,6 +46,7 @@ def list_daily_metrics_endpoint(
             date_to=date_to,
             skip=skip,
             limit=limit,
+            view_all=current_user.is_superuser,
         )
     except DateRangeError as e:
         raise HTTPException(status_code=422, detail=str(e))
@@ -73,6 +74,7 @@ def summarize_daily_metrics_endpoint(
             product_id=product_id,
             date_from=date_from,
             date_to=date_to,
+            view_all=current_user.is_superuser,
         )
     except DateRangeError as e:
         raise HTTPException(status_code=422, detail=str(e))

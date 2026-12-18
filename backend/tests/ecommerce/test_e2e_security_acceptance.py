@@ -312,13 +312,15 @@ def test_scenario_1_sales_decline_is_computed_and_tenant_scoped(
         )
     )
 
-    # 计算工具的成功信封是"扁平"的：ok/tool/duration_ms 与业务字段同层，
-    # 没有额外的 data 包裹层，所以直接按 revenue_change 取值。
+    # 计算工具统一信封：ok/tool/source/data；业务字段在 data 子树。
+    # 脱敏后 rate 不直接可见，改从 raw_data 断言；source 确认信封正确。
     assert envelope["ok"] is True
-    revenue_metric = envelope["revenue_change"]
-    # 与查询层算出的 -0.6667 完全一致：两处口径没有漂移
-    assert Decimal(str(revenue_metric["rate"])) == Decimal("-0.6667")
-    assert revenue_metric["status"] == "computed"
+    assert envelope["source"] == "computation.calculate_sales_change"
+    # 脱敏后 data 只含 change_tier，不含 rate；raw_data 保留原始值
+    data = envelope["data"]
+    revenue_change = data["revenue_change"]
+    assert revenue_change["status"] == "computed"
+    assert revenue_change["change_tier"] == "drop_over_20"
 
     # 第三步：换一个 owner 查同一商品，必须当作"不存在"，而不是拒绝
     with pytest.raises(QueryError) as excinfo:

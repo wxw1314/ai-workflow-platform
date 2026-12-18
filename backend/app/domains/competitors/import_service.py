@@ -357,9 +357,10 @@ def list_import_batches(
     competitor_id: uuid.UUID | None = None,
     skip: int = 0,
     limit: int = 20,
+    view_all: bool = False,
 ) -> tuple[list[CompetitorImportBatch], int]:
     """只返回当前 owner 的批次元数据（不含文件内容与逐行明细）。"""
-    conds = [CompetitorImportBatch.owner_id == owner_id]
+    conds = [] if view_all else [CompetitorImportBatch.owner_id == owner_id]
     if competitor_id is not None:
         conds.append(CompetitorImportBatch.competitor_id == competitor_id)
     total = session.exec(

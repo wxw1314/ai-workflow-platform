@@ -81,9 +81,9 @@ class TestToolWhitelist:
         assert set(KNOWLEDGE_TOOL_NAMES).issubset(set(ALL_ANALYSIS_TOOL_NAMES))
 
     def test_all_tool_names_total(self) -> None:
-        # 8 查询 + 4 计算 + 1 知识库 = 13
-        assert len(ALL_ANALYSIS_TOOL_NAMES) == 14
-        assert len(set(ALL_ANALYSIS_TOOL_NAMES)) == 14, "重复工具名"
+        # 11 查询 + 4 计算 + 1 知识库 = 16
+        assert len(ALL_ANALYSIS_TOOL_NAMES) == 16
+        assert len(set(ALL_ANALYSIS_TOOL_NAMES)) == 16, "重复工具名"
 
     def test_computation_tool_names_count(self) -> None:
         assert len(COMPUTATION_TOOL_NAMES) == 4
@@ -119,7 +119,7 @@ class TestGuardSharing:
             session=session, context=context, guard=guard
         )
 
-        assert len(analysis_tools) == 9
+        assert len(analysis_tools) == 11
         assert len(computation_tools) == 4
         assert len(knowledge_tools) == 1
         assert guard.call_count == 0  # 未调用时计数为 0
@@ -175,10 +175,13 @@ class TestComputationTools:
                 }
             )
         )
-        # guard.invoke 把计算结果字段展开在顶层（ok/tool + SalesChange 字段）
+        # 计算工具统一信封：ok/tool/source/data；模型只看到档位，不看到绝对金额
         assert result["ok"] is True
-        assert result["revenue_change"]["status"] == "computed"
-        assert result["revenue_change"]["absolute_change"] == "20.00"
+        assert result["source"] == "computation.calculate_sales_change"
+        data = result["data"]
+        assert data["revenue_change"]["status"] == "computed"
+        assert data["revenue_change"]["change_tier"] == "rise_over_20"
+        assert "absolute_change" not in data["revenue_change"]
 
     def test_calculate_sales_change_invalid_input_returns_error(self) -> None:
         """销售变化工具：非法 JSON 返回 ok=false，不抛裸异常。"""
@@ -249,9 +252,13 @@ class TestComputationTools:
             )
         )
         assert result["ok"] is True
-        item = result["items"][0]
+        assert result["source"] == "computation.calculate_price_gap"
+        data = result["data"]
+        assert data["own_price_index"] == "113.64"
+        item = data["items"][0]
         assert item["status"] == "computed"
-        assert Decimal(item["gap_amount"]) == Decimal("20.00")
+        assert "gap_amount" not in item
+        assert "gap_index" in item
 
     def test_detect_sales_anomalies_insufficient_data(self) -> None:
         """异常检测：点数不足 7 时返回 insufficient_data 而不是错误。"""
@@ -271,7 +278,8 @@ class TestComputationTools:
             )
         )
         assert result["ok"] is True
-        assert result["status"] == "insufficient_data"
+        assert result["source"] == "computation.detect_sales_anomalies"
+        assert result["data"]["status"] == "insufficient_data"
 
     def test_guard_call_count_increments(self) -> None:
         """每次计算工具调用都计入 guard.records。"""

@@ -25,7 +25,11 @@ def preview_pricing_endpoint(
 ) -> PricingPreview:
     try:
         return preview_pricing(
-            session=session, owner_id=current_user.id, product_id=product_id, data=data
+            session=session,
+            owner_id=current_user.id,
+            product_id=product_id,
+            data=data,
+            view_all=current_user.is_superuser,
         )
     except ProductNotFoundError as exc:
         raise HTTPException(status_code=404, detail="商品不存在") from exc

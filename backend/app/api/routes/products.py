@@ -56,6 +56,8 @@ def list_products(
     limit: int = Query(default=20, ge=1, le=MAX_PAGE_LIMIT),
     status: ProductStatus | None = None,
     platform: Platform | None = None,
+    sku: str | None = Query(default=None, min_length=1, max_length=128),
+    title: str | None = Query(default=None, min_length=1, max_length=200),
 ) -> Any:
     products, total = get_products(
         session=session,
@@ -64,6 +66,9 @@ def list_products(
         limit=limit,
         status=status,
         platform=platform.value if platform else None,
+        sku=sku,
+        title=title,
+        view_all=current_user.is_superuser,
     )
     return ProductsPublic(data=products, count=total)
 
@@ -79,6 +84,7 @@ def get_product_endpoint(
             session=session,
             owner_id=current_user.id,
             product_id=product_id,
+            view_all=current_user.is_superuser,
         )
     except ProductNotFoundError:
         raise HTTPException(status_code=404, detail="Product not found")

@@ -59,6 +59,7 @@ def list_competitors(
         limit=limit,
         status=status,
         platform=platform,
+        view_all=current_user.is_superuser,
     )
     return CompetitorsPublic(data=items, count=total)
 
@@ -69,7 +70,10 @@ def get_competitor_endpoint(
 ) -> Any:
     try:
         return get_competitor(
-            session=session, owner_id=current_user.id, competitor_id=competitor_id
+            session=session,
+            owner_id=current_user.id,
+            competitor_id=competitor_id,
+            view_all=current_user.is_superuser,
         )
     except CompetitorNotFoundError:
         raise HTTPException(status_code=404, detail="Competitor not found")

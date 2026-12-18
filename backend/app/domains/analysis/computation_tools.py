@@ -14,6 +14,7 @@
 import json
 import logging
 import uuid
+from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
@@ -21,6 +22,7 @@ from langchain_core.tools import BaseTool, tool
 from pydantic import Field
 
 from app.domains.analysis.agent_tools import ToolCallGuard
+from app.domains.analysis.masking import MaskingService
 from app.domains.analysis.computation_schemas import (
     AnomalyThresholds,
     DailySalesPoint,
@@ -72,9 +74,40 @@ def _error(tool_name: str, message: str, code: str = "computation_error") -> str
     )
 
 
+
+def _sum_visits(session, context, product_id, date_from, date_to):
+    """汇总区间内 product_daily_metrics.visits；任一有效行有访客即求和，无则 None。"""
+    from app.domains.analysis import query_service
+
+    values: list[int] = []
+    skip = 0
+    while True:
+        page = query_service.daily_metrics(
+            session,
+            context,
+            product_id=product_id,
+            date_from=date_from,
+            date_to=date_to,
+            skip=skip,
+            limit=100,
+        )
+        items = page.items
+        for item in items:
+            if item.visits is not None:
+                values.append(int(item.visits))
+        if len(items) < 100 or skip + len(items) >= page.total:
+            break
+        skip += len(items)
+    if not values:
+        return None
+    return sum(values)
+
+
 def build_computation_tools(
     *,
     guard: ToolCallGuard | None = None,
+    session=None,
+    context=None,
 ) -> list[BaseTool]:
     """创建确定性计算工具列表。
 
@@ -85,6 +118,8 @@ def build_computation_tools(
     返回 4 个工具，工具名固定，便于白名单统计与 SSE 过滤。
     """
     guard = guard or ToolCallGuard()
+    if guard.masking is None:
+        guard.bind_masking(MaskingService(None, None))
 
     # --- 销售变化 -------------------------------------------------------------
 
@@ -120,34 +155,80 @@ def build_computation_tools(
             result = _calc_sales(base=base, current=current)
             return result.model_dump(mode="json")
 
-        return _guard_invoke(guard, "calculate_sales_change", operation)
+        return _guard_invoke(
+            guard,
+            "calculate_sales_change",
+            {"base_json": base_json, "current_json": current_json},
+            operation,
+        )
 
     # --- 转化变化 -------------------------------------------------------------
 
     @tool
     def calculate_conversion_change(  # noqa: F811
-        base_json: Annotated[
-            str,
-            Field(description="基期销售数据 JSON，须含 product_id 和 visits 字段"),
+        product_id: Annotated[str, Field(description="商品 UUID，来自 query_products")],
+        base_date_from: Annotated[
+            date, Field(description="基期起始（含），YYYY-MM-DD")
         ],
-        current_json: Annotated[
-            str,
-            Field(description="对比期销售数据 JSON，须含 product_id 和 visits 字段"),
+        base_date_to: Annotated[date, Field(description="基期结束（含），YYYY-MM-DD")],
+        current_date_from: Annotated[
+            date, Field(description="对比期起始（含），YYYY-MM-DD")
+        ],
+        current_date_to: Annotated[
+            date, Field(description="对比期结束（含），YYYY-MM-DD")
         ],
     ) -> str:
         """计算转化率（订单数/访客数）双期变化（只计算，不查数据库）。
 
-        缺少 visits 字段时返回 not_computable，不以平台上报的 conversion_rate 替代。
-        基期转化率为 0 时保留绝对变化，相对变化留空。
+        转化率由服务端用原始订单数与访客数计算，只返回变化档位与方向，
+        不返回精确比率；访客数缺失时返回 not_computable，不补 0。
         """
+        from datetime import date as _date
+
+        from app.domains.analysis import query_service
+        from app.domains.analysis.query_schemas import QueryError, QueryErrorCode
+
+        arguments = {
+            "product_id": product_id,
+            "base_date_from": base_date_from,
+            "base_date_to": base_date_to,
+            "current_date_from": current_date_from,
+            "current_date_to": current_date_to,
+        }
+
+        def _period_input(pid, d_from, d_to):
+            if session is None or context is None:
+                raise QueryError(
+                    QueryErrorCode.invalid_argument,
+                    "conversion change requires a query context",
+                )
+            aggregate = query_service.sales_aggregate(
+                session, context, product_id=pid, date_from=d_from, date_to=d_to
+            )
+            sales = aggregate.value
+            visits = _sum_visits(session, context, pid, d_from, d_to)
+            return SalesPeriodInput(
+                product_id=pid,
+                currency=sales.currency,
+                date_from=d_from,
+                date_to=d_to,
+                revenue=sales.total_revenue,
+                units_sold=sales.total_units_sold,
+                order_count=sales.order_count,
+                visits=visits,
+                days_in_range=sales.days_in_range,
+                days_with_orders=sales.days_with_orders,
+                is_demo=sales.is_demo,
+            )
 
         def operation() -> dict:
-            base = SalesPeriodInput.model_validate_json(base_json)
-            current = SalesPeriodInput.model_validate_json(current_json)
+            pid = uuid.UUID(product_id)
+            base = _period_input(pid, base_date_from, base_date_to)
+            current = _period_input(pid, current_date_from, current_date_to)
             result = _calc_conversion(base=base, current=current)
             return result.model_dump(mode="json")
 
-        return _guard_invoke(guard, "calculate_conversion_change", operation)
+        return _guard_invoke(guard, "calculate_conversion_change", arguments, operation)
 
     # --- 价差 -----------------------------------------------------------------
 
@@ -195,7 +276,17 @@ def build_computation_tools(
             )
             return result.model_dump(mode="json")
 
-        return _guard_invoke(guard, "calculate_price_gap", operation)
+        return _guard_invoke(
+            guard,
+            "calculate_price_gap",
+            {
+                "product_id": product_id,
+                "own_price_str": own_price_str,
+                "own_currency": own_currency,
+                "competitors_json": competitors_json,
+            },
+            operation,
+        )
 
     # --- 异常检测 -------------------------------------------------------------
 
@@ -253,7 +344,18 @@ def build_computation_tools(
             )
             return result.model_dump(mode="json")
 
-        return _guard_invoke(guard, "detect_sales_anomalies", operation)
+        return _guard_invoke(
+            guard,
+            "detect_sales_anomalies",
+            {
+                "points_json": points_json,
+                "date_from": date_from,
+                "date_to": date_to,
+                "metric": metric,
+                "z_threshold": z_threshold,
+            },
+            operation,
+        )
 
     return [
         calculate_sales_change,
@@ -263,13 +365,18 @@ def build_computation_tools(
     ]
 
 
-def _guard_invoke(guard: ToolCallGuard, name: str, operation) -> str:
+def _guard_invoke(
+    guard: ToolCallGuard, name: str, arguments: dict, operation
+) -> str:
     """把计算调用路由进 ToolCallGuard，统一限额与记录；捕获契约错误返回结构化失败。"""
     from app.domains.analysis.computation_schemas import ComputationError
 
     def wrapped_operation() -> dict:
         try:
-            return operation()
+            return {
+                "source": f"computation.{name}",
+                "data": operation(),
+            }
         except (ComputationError, ValueError, TypeError) as exc:
             # 把计算契约错误重新包装，让 guard 以 "ok" 路径记录并传回模型；
             # 此处选择以 QueryError 兼容格式抛出让 guard 捕获并转为错误信封。
@@ -280,4 +387,4 @@ def _guard_invoke(guard: ToolCallGuard, name: str, operation) -> str:
                 str(exc),
             ) from exc
 
-    return guard.invoke(name, {}, wrapped_operation)
+    return guard.invoke(name, arguments, wrapped_operation)

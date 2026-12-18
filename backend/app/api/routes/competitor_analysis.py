@@ -45,6 +45,7 @@ def get_price_change(
             competitor_product_id=competitor_product_id,
             base_snapshot_id=base_snapshot_id,
             current_snapshot_id=current_snapshot_id,
+            view_all=current_user.is_superuser,
         )
     except CompetitorProductNotFoundError:
         raise HTTPException(status_code=404, detail="Competitor product not found")
@@ -65,6 +66,7 @@ def get_price_gap(
             session=session,
             owner_id=current_user.id,
             product_id=product_id,
+            view_all=current_user.is_superuser,
         )
     except ProductNotFoundError:
         raise HTTPException(status_code=404, detail="Product not found")

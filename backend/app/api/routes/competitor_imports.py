@@ -152,5 +152,6 @@ def read_import_batches(
         competitor_id=competitor_id,
         skip=skip,
         limit=limit,
+        view_all=current_user.is_superuser,
     )
     return CompetitorImportBatchesPublic(data=rows, count=total)

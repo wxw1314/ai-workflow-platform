@@ -33,6 +33,7 @@ async def ask_knowledge_base(
         session=session,
         knowledge_base_id=knowledge_base_id,
         owner_id=current_user.id,
+        view_all=current_user.is_superuser,
     )
 
     if knowledge_base is None:

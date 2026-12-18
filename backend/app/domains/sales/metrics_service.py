@@ -70,17 +70,19 @@ def list_daily_metrics(
     date_to: date,
     skip: int = 0,
     limit: int = 31,
+    view_all: bool = False,
 ) -> tuple[list[ProductDailyMetric], int]:
     """按商品和业务日闭区间查询；缺失的日期不补行。跨租户抛 ProductNotFoundError。"""
     validate_range(date_from, date_to)
-    get_product(session=session, owner_id=owner_id, product_id=product_id)
+    get_product(session=session, owner_id=owner_id, product_id=product_id, view_all=view_all)
     limit = min(limit, MAX_PAGE_LIMIT)
     conditions = [
-        ProductDailyMetric.owner_id == owner_id,
         ProductDailyMetric.product_id == product_id,
         ProductDailyMetric.metric_date >= date_from,
         ProductDailyMetric.metric_date <= date_to,
     ]
+    if not view_all:
+        conditions.append(ProductDailyMetric.owner_id == owner_id)
     total = session.exec(
         select(func.count()).select_from(ProductDailyMetric).where(*conditions)
     ).one()
@@ -101,6 +103,7 @@ def summarize_metrics(
     product_id: uuid.UUID,
     date_from: date,
     date_to: date,
+    view_all: bool = False,
 ) -> MetricsSummaryPublic:
     """按币种分别汇总区间内的日指标，不跨币种合并。
 
@@ -109,16 +112,18 @@ def summarize_metrics(
     不汇总 conversion_rate，口径留给 EC-015。
     """
     days_in_range = validate_range(date_from, date_to)
-    get_product(session=session, owner_id=owner_id, product_id=product_id)
+    get_product(session=session, owner_id=owner_id, product_id=product_id, view_all=view_all)
+    conditions = [
+        ProductDailyMetric.product_id == product_id,
+        ProductDailyMetric.metric_date >= date_from,
+        ProductDailyMetric.metric_date <= date_to,
+    ]
+    if not view_all:
+        conditions.append(ProductDailyMetric.owner_id == owner_id)
     rows = list(
         session.exec(
             select(ProductDailyMetric)
-            .where(
-                ProductDailyMetric.owner_id == owner_id,
-                ProductDailyMetric.product_id == product_id,
-                ProductDailyMetric.metric_date >= date_from,
-                ProductDailyMetric.metric_date <= date_to,
-            )
+            .where(*conditions)
             .order_by(ProductDailyMetric.metric_date)  # type: ignore[arg-type]
         ).all()
     )

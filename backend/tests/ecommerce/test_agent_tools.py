@@ -25,6 +25,7 @@ from app.domains.analysis.agent_tools import (
     ToolCallGuard,
     build_analysis_tools,
 )
+from app.domains.analysis.masking_policy import SKU_ALIAS_PATTERN
 from app.domains.analysis.query_schemas import QueryContext
 from app.models import User, UserCreate
 from app.models_ecommerce import (
@@ -132,7 +133,7 @@ def test_tools_registered_in_fixed_whitelist(db: Session, owner: User) -> None:
     """注册的工具名与白名单完全一致，且每个工具都有中文描述。"""
     tools = tools_for(db, owner)
     assert tuple(tools) == ANALYSIS_TOOL_NAMES
-    assert len(set(ANALYSIS_TOOL_NAMES)) == len(ANALYSIS_TOOL_NAMES) == 9
+    assert len(set(ANALYSIS_TOOL_NAMES)) == len(ANALYSIS_TOOL_NAMES) == 11
     for name, item in tools.items():
         assert item.description and len(item.description.strip()) >= 10, name
         assert item.args_schema is not None
@@ -219,7 +220,9 @@ def test_query_products_isolates_tenants(db: Session, two_owners) -> None:
     make_product(db, user_b, "B1")
     result = payload_of(tools_for(db, user_b)["query_products"].invoke({}))
     assert result["data"]["total"] == 1
-    assert [item["sku"] for item in result["data"]["items"]] == ["B1"]
+    items = result["data"]["items"]
+    assert [item["title"] for item in items] == ["商品B1"]
+    assert SKU_ALIAS_PATTERN.fullmatch(items[0]["sku"])
 
 
 def test_query_products_isolates_tenants(db: Session, two_owners) -> None:
@@ -229,7 +232,9 @@ def test_query_products_isolates_tenants(db: Session, two_owners) -> None:
     make_product(db, user_b, "B1")
     result = payload_of(tools_for(db, user_b)["query_products"].invoke({}))
     assert result["data"]["total"] == 1
-    assert [item["sku"] for item in result["data"]["items"]] == ["B1"]
+    items = result["data"]["items"]
+    assert [item["title"] for item in items] == ["商品B1"]
+    assert SKU_ALIAS_PATTERN.fullmatch(items[0]["sku"])
 
 
 def test_query_products_category_filter(db: Session, owner: User) -> None:
@@ -241,8 +246,9 @@ def test_query_products_category_filter(db: Session, owner: User) -> None:
         tools_for(db, owner)["query_products"].invoke({"category": "服装"})
     )
     assert result["data"]["total"] == 2
-    skus = {item["sku"] for item in result["data"]["items"]}
-    assert skus == {"CLOTHING-1", "CLOTHING-2"}
+    items = result["data"]["items"]
+    assert {item["title"] for item in items} == {"商品CLOTHING-1", "商品CLOTHING-2"}
+    assert all(SKU_ALIAS_PATTERN.fullmatch(item["sku"]) for item in items)
 
 
 def test_query_products_category_no_match_is_explicit(db: Session, owner: User) -> None:
@@ -271,8 +277,8 @@ def test_query_products_max_price_filter(db: Session, owner: User) -> None:
     result = payload_of(
         tools_for(db, owner)["query_products"].invoke({"max_price": 50.0})
     )
-    skus = {item["sku"] for item in result["data"]["items"]}
-    assert skus == {"CHEAP-1", "CHEAP-2"}
+    titles = {item["title"] for item in result["data"]["items"]}
+    assert titles == {"商品CHEAP-1", "商品CHEAP-2"}
     assert result["data"]["total"] == 2
 
 
@@ -284,8 +290,8 @@ def test_query_products_min_price_filter(db: Session, owner: User) -> None:
     result = payload_of(
         tools_for(db, owner)["query_products"].invoke({"min_price": 100.0})
     )
-    skus = {item["sku"] for item in result["data"]["items"]}
-    assert skus == {"EXPENSIVE-1", "EXPENSIVE-2"}
+    titles = {item["title"] for item in result["data"]["items"]}
+    assert titles == {"商品EXPENSIVE-1", "商品EXPENSIVE-2"}
 
 
 def test_query_products_platform_and_max_price_combined(db: Session, owner: User) -> None:
@@ -313,8 +319,8 @@ def test_query_products_platform_and_max_price_combined(db: Session, owner: User
             {"platform": "taobao", "max_price": 50.0}
         )
     )
-    skus = {item["sku"] for item in result["data"]["items"]}
-    assert skus == {"TB-CHEAP"}
+    titles = {item["title"] for item in result["data"]["items"]}
+    assert titles == {"淘宝便宜货"}
 
 
 def test_query_products_price_schema_params(db: Session, owner: User) -> None:
@@ -380,8 +386,8 @@ def _seed_ranked_sales(db: Session, owner: User) -> dict[str, str]:
 def test_rank_products_by_sales_top_revenue(db: Session, owner: User) -> None:
     """按销售额 Top 排名：一次调用返回全商品排名，A 第一。
 
-    销售聚合值（销售额、销量）按业务需要给模型真值，断言验证原始数值
-    与排序正确性；价格类字段仍以指数形式输出。
+    排名使用商品 ID 标识；SKU 为别名，聚合值为指数：
+    300 元 → GMV 指数 30.00，3 件 → 销量指数 3.00。
     """
     ids = _seed_ranked_sales(db, owner)
     result = payload_of(
@@ -392,18 +398,19 @@ def test_rank_products_by_sales_top_revenue(db: Session, owner: User) -> None:
     items = result["data"]["items"]
     assert result["ok"] is True
     assert result["source"] == "sales.rank"
-    ranked_skus = [i["sku"] for i in items]
-    assert ranked_skus[0] == "RANK-A"
-    assert "RANK-C" not in ranked_skus, "无销售商品不应出现在排名中"
-    # 聚合值给模型真值：300 元、3 件，不做区间脱敏
-    assert Decimal(str(items[0]["total_revenue"])) == Decimal("300")
-    assert items[0]["total_units_sold"] == 3
-    assert ids  # 保持变量使用
+    ranked_ids = [i["product_id"] for i in items]
+    assert ranked_ids[0] == ids["A"]
+    assert ids["C"] not in ranked_ids, "无销售商品不应出现在排名中"
+    assert all(SKU_ALIAS_PATTERN.fullmatch(i["sku"]) for i in items)
+    assert "total_revenue" not in items[0]
+    assert "total_units_sold" not in items[0]
+    assert items[0]["gmv_index"] == "30.00"
+    assert items[0]["units_index"] == "3.00"
 
 
 def test_rank_products_by_sales_top_units(db: Session, owner: User) -> None:
-    """按销量排序：B 销量 6 最高，聚合值给模型真值。"""
-    _seed_ranked_sales(db, owner)
+    """按销量排序：B 销量 6 最高，销量以指数形式返回（6 件 → 6.00）。"""
+    ids = _seed_ranked_sales(db, owner)
     result = payload_of(
         tools_for(db, owner)["rank_products_by_sales"].invoke(
             {
@@ -414,8 +421,8 @@ def test_rank_products_by_sales_top_units(db: Session, owner: User) -> None:
         )
     )
     items = result["data"]["items"]
-    assert items[0]["sku"] == "RANK-B"
-    assert items[0]["total_units_sold"] == 6
+    assert items[0]["product_id"] == ids["B"]
+    assert items[0]["units_index"] == "6.00"
 
 
 def test_rank_products_by_sales_empty_period_is_explicit(
@@ -489,7 +496,8 @@ def test_compare_sales_periods_computes_change_without_orders(
     assert result["ok"] is True
     assert result["source"] == "sales.compare"
     assert result["data"]["revenue_change"]["status"] == "not_computable"
-    assert result["data"]["revenue_change"]["value"] is None
+    assert result["data"]["revenue_change"]["change_tier"] == "unknown"
+    assert "value" not in result["data"]["revenue_change"]
 
 
 def test_query_competitors_returns_products_for_given_competitor(
@@ -759,12 +767,19 @@ def test_guard_record_raw_data_preserves_original_values(db: Session, owner: Use
     assert raw_prices, "raw_data 中应包含 RAW-1 的原始价格"
     assert Decimal(str(raw_prices[0])) == Decimal("176"), f"原始价格应为 176，实际为 {raw_prices[0]}"
 
-    # record.result（LLM 看到的）中应为脱敏后的价格指数
+    # record.result（LLM 看到的）中 SKU 为别名、价格为脱敏后的价格指数
     result_obj = json.loads(record.result)
     masked_items = result_obj.get("data", {}).get("items", [])
-    masked_prices = [item.get("list_price") for item in masked_items if item.get("sku") == "RAW-1"]
-    assert masked_prices, "脱敏后的结果中应包含 RAW-1"
-    assert masked_prices[0] == "200.00", f"脱敏后价格指数应为 200.00，实际为 {masked_prices[0]}"
+    masked_entries = [
+        (item.get("sku"), item.get("list_price"))
+        for item in masked_items
+        if item.get("title") == "商品RAW-1"
+    ]
+    assert masked_entries, "脱敏后的结果中应包含商品RAW-1"
+    masked_sku, masked_price = masked_entries[0]
+    assert SKU_ALIAS_PATTERN.fullmatch(masked_sku), f"SKU 应为别名，实际为 {masked_sku}"
+    assert masked_sku != "RAW-1"
+    assert masked_price == "200.00", f"脱敏后价格指数应为 200.00，实际为 {masked_price}"
 
 
 # --- 只读性静态检查 ---------------------------------------------------------

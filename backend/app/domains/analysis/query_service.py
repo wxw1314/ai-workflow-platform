@@ -16,8 +16,10 @@ from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from sqlmodel import Session
 
 from app.core.config import settings
+from pydantic import BaseModel
 from app.domains.analysis.query_schemas import (
     DEFAULT_PAGE_LIMIT,
+    MAX_PAGE_LIMIT,
     PageParams,
     QueryContext,
     QueryError,
@@ -61,6 +63,12 @@ from app.domains.sales.inventory_service import (
     list_inventory_history,
 )
 from app.domains.sales.inventory_service import to_public as inventory_to_public
+from app.domains.pricing.cost_service import (
+    CostNotFoundError,
+    get_effective_cost,
+    load_fee_configs,
+)
+from app.domains.pricing.pricing_service import _compute_total_fees
 from app.domains.sales.metrics_schemas import DailyMetricPublic
 from app.domains.sales.metrics_service import DateRangeError, list_daily_metrics
 from app.domains.sales.performance_service import (
@@ -134,6 +142,11 @@ def _call(fn, /, **kwargs):
             if isinstance(exc, kind):
                 raise QueryError(code, str(exc) or kind.__name__) from exc
         raise
+
+
+def _view_all_kwargs(context: QueryContext) -> dict[str, bool]:
+    """仅在需要跨租户查看时向下游传 view_all，保持默认调用的既有签名。"""
+    return {"view_all": True} if context.view_all else {}
 
 
 def _page_params(skip: int, limit: int) -> PageParams:
@@ -225,11 +238,14 @@ def list_products(
     max_price: Decimal | None = None,
     product_id: uuid.UUID | None = None,
     sku: str | None = None,
+    title: str | None = None,
 ) -> QueryPage:
     """当前租户的商品列表；无匹配时返回空结果和说明。"""
     page = _page_params(skip, limit)
     if sku is not None and (not sku.strip() or len(sku) > 128):
         raise QueryError(QueryErrorCode.invalid_argument, "sku must contain 1 to 128 characters")
+    if title is not None and (not title.strip() or len(title) > 200):
+        raise QueryError(QueryErrorCode.invalid_argument, "title must contain 1 to 200 characters")
     products, total = _call(
         get_products,
         session=session,
@@ -243,11 +259,15 @@ def list_products(
         max_price=max_price,
         product_id=product_id,
         sku=sku,
+        title=title,
+        **_view_all_kwargs(context),
     )
     notes = () if total else ("no products matched the given filters",)
     if sku is not None and total > 1:
         # SKU 仅在同账号同平台内唯一，跨平台候选不能由模型任意选一个。
         notes = ("该 SKU 匹配多个平台的商品，请用户确认平台或商品 ID 后再查询销量等数据；不得任意选择候选。",)
+    if title is not None and total > 1:
+        notes = ("title 是子串匹配，返回多个候选；请结合 platform 或让用户确认商品后再查询销量等数据。",)
     return _page(
         source="products",
         items=[ProductPublic.model_validate(p) for p in products],
@@ -266,6 +286,7 @@ def get_product_detail(
         session=session,
         owner_id=context.owner_id,
         product_id=product_id,
+        **_view_all_kwargs(context),
     )
     return _value(source="products.detail", value=ProductPublic.model_validate(product))
 
@@ -290,6 +311,7 @@ def sales_aggregate(
         product_id=product_id,
         date_from=date_from,
         date_to=date_to,
+        **_view_all_kwargs(context),
     )
     return _value(
         source="sales.aggregate",
@@ -313,6 +335,7 @@ def sales_summary(
         owner_id=context.owner_id,
         date_from=date_from,
         date_to=date_to,
+        **_view_all_kwargs(context),
     )
     empty = summary.product_count == 0
     return _value(
@@ -352,6 +375,7 @@ def sales_compare(
         current_from=current_from,
         current_to=current_to,
         allow_overlap=allow_overlap,
+        **_view_all_kwargs(context),
     )
     # 对比覆盖两个不连续区间，单个 QueryPeriod 无法表达，具体窗口见 data 中的日期字段。
     return _value(
@@ -380,6 +404,7 @@ def product_trend(
         product_id=product_id,
         date_from=date_from,
         date_to=date_to,
+        **_view_all_kwargs(context),
     )
     return _value(
         source="sales.trend",
@@ -414,6 +439,7 @@ def product_rank(
         sort_order=sort_order,
         limit=page.limit,
         offset=0,
+        **_view_all_kwargs(context),
     )
     return _page(
         source="sales.rank",
@@ -447,6 +473,7 @@ def daily_metrics(
         date_to=date_to,
         skip=page.skip,
         limit=page.limit,
+        **_view_all_kwargs(context),
     )
     return _page(
         source="sales.daily_metrics",
@@ -483,6 +510,7 @@ def daily_traffic(
         date_to=date_to,
         skip=page.skip,
         limit=page.limit,
+        **_view_all_kwargs(context),
     )
     items = [DailyMetricPublic.model_validate(r) for r in rows]
     missing: tuple[str, ...] = ()
@@ -520,6 +548,7 @@ def inventory_current(
         owner_id=context.owner_id,
         product_id=product_id,
         as_of=as_of,
+        **_view_all_kwargs(context),
     )
     return _value(
         source="inventory.current",
@@ -551,6 +580,7 @@ def inventory_history(
         end=end,
         skip=page.skip,
         limit=page.limit,
+        **_view_all_kwargs(context),
     )
     items: list[InventorySnapshotPublic] = [inventory_to_public(r) for r in rows]
     return _page(
@@ -590,6 +620,7 @@ def promotions(
             list_product_promotions, session=session, owner_id=context.owner_id,
             product_id=product_id, start=start, end=end,
             statuses=[status] if status is not None else None,
+            **_view_all_kwargs(context),
         )
         if result.truncated:
             # 上游结果超过100条时总数未知，不能把已截断的列表当成完整活动背景。
@@ -611,6 +642,7 @@ def promotions(
         status=status,
         skip=page.skip,
         limit=page.limit,
+        **_view_all_kwargs(context),
     )
     items: list[PromotionPublic] = list(records)
     return _page(
@@ -641,6 +673,7 @@ def competitors(
         owner_id=context.owner_id,
         skip=page.skip,
         limit=page.limit,
+        **_view_all_kwargs(context),
     )
     return _page(
         source="competitors",
@@ -674,6 +707,7 @@ def competitor_products(
         limit=page.limit,
         competitor_id=competitor_id,
         status=status,
+        **_view_all_kwargs(context),
     )
     return _page(
         source="competitors.products",
@@ -708,6 +742,7 @@ def competitor_snapshots(
         skip=page.skip,
         limit=page.limit,
         status=status,
+        **_view_all_kwargs(context),
     )
     items: list[CompetitorSnapshotPublic] = list(snapshots)
     return _page(
@@ -736,6 +771,7 @@ def competitor_price_change(
         competitor_product_id=competitor_product_id,
         base_snapshot_id=base_snapshot_id,
         current_snapshot_id=current_snapshot_id,
+        **_view_all_kwargs(context),
     )
     return _value(source="competitors.price_change", value=change)
 
@@ -749,5 +785,277 @@ def competitor_price_gap(
         session=session,
         owner_id=context.owner_id,
         product_id=product_id,
+        **_view_all_kwargs(context),
     )
     return _value(source="competitors.price_gap", value=gap)
+
+
+# --- 退款率与毛利安全垫 -----------------------------------------------------
+
+
+class RefundRateResult(BaseModel):
+    """退款率查询结果（内部/测试按属性访问，序列化走 model_dump）。"""
+
+    product_id: uuid.UUID
+    date_from: date
+    date_to: date
+    currency: str | None
+    status: str
+    reason: str | None = None
+    refund_amount_total: Decimal | None
+    revenue_total: Decimal | None
+    refund_rate: Decimal | None
+    previous_refund_rate: Decimal | None
+    coverage_days: int
+    days_in_range: int
+    definition: str
+
+
+class MarginCushionResult(BaseModel):
+    product_id: uuid.UUID
+    currency: str
+    list_price: Decimal | None
+    unit_cost: Decimal | None
+    total_fees: Decimal | None
+    cushion_rate: Decimal | None
+    status: str
+    reason: str | None = None
+    limitations: list[str] = []
+    definition: str
+
+
+REFUND_RATE_DEFINITION = (
+    "refund rate = sum(refund_amount) / sum(revenue) over days where both fields are known; "
+    "negative refund_amount adjustments are kept as-is"
+)
+
+
+def _load_metrics_window(
+    session: Session,
+    context: QueryContext,
+    *,
+    product_id: uuid.UUID,
+    date_from: date,
+    date_to: date,
+) -> list[DailyMetricPublic]:
+    items: list[DailyMetricPublic] = []
+    skip = 0
+    while True:
+        page = daily_metrics(
+            session,
+            context,
+            product_id=product_id,
+            date_from=date_from,
+            date_to=date_to,
+            skip=skip,
+            limit=MAX_PAGE_LIMIT,
+        )
+        items.extend(page.items)
+        if len(page.items) < MAX_PAGE_LIMIT or skip + len(page.items) >= page.total:
+            break
+        skip += len(page.items)
+    return items
+
+
+def _compute_refund_rate(rows: list[DailyMetricPublic]) -> tuple[Decimal | None, Decimal, Decimal, int]:
+    """返回 (rate, refund_total, revenue_total, coverage_days)。"""
+    refund_total = Decimal("0")
+    revenue_total = Decimal("0")
+    coverage = 0
+    for row in rows:
+        if row.refund_amount is None or row.revenue is None:
+            continue
+        refund_total += row.refund_amount
+        revenue_total += row.revenue
+        coverage += 1
+    if coverage == 0 or revenue_total == 0:
+        return None, refund_total, revenue_total, coverage
+    rate = (refund_total / revenue_total).quantize(Decimal("0.0001"))
+    return rate, refund_total, revenue_total, coverage
+
+
+def refund_rate(
+    session: Session,
+    context: QueryContext,
+    *,
+    product_id: uuid.UUID,
+    date_from: date,
+    date_to: date,
+) -> QueryValue:
+    """单商品退款率：区间 refund_amount 合计 / revenue 合计，与紧邻前等长区间比较。"""
+    days = validate_date_range(date_from, date_to)
+    rows = _load_metrics_window(
+        session, context, product_id=product_id, date_from=date_from, date_to=date_to
+    )
+    currencies = {row.currency for row in rows if row.revenue is not None and row.refund_amount is not None}
+    if len(currencies) > 1:
+        return _value(
+            source="sales.refund_rate",
+            value=RefundRateResult(
+                product_id=product_id,
+                date_from=date_from,
+                date_to=date_to,
+                currency=None,
+                status="not_computable",
+                reason="mixed_currencies",
+                refund_amount_total=None,
+                revenue_total=None,
+                refund_rate=None,
+                previous_refund_rate=None,
+                coverage_days=0,
+                days_in_range=days,
+                definition=REFUND_RATE_DEFINITION,
+            ),
+            period=_day_period(date_from, date_to),
+            notes=("multiple currencies in the period; refund rate is not aggregated across currencies",),
+        )
+    rate, refund_total, revenue_total, coverage = _compute_refund_rate(rows)
+    currency = next(iter(currencies), None)
+
+    previous_rate: Decimal | None = None
+    previous_to = date_from - timedelta(days=1)
+    previous_from = previous_to - timedelta(days=days - 1)
+    if previous_to >= date.min:
+        try:
+            prev_rows = _load_metrics_window(
+                session,
+                context,
+                product_id=product_id,
+                date_from=previous_from,
+                date_to=previous_to,
+            )
+            prev_currencies = {
+                row.currency
+                for row in prev_rows
+                if row.revenue is not None and row.refund_amount is not None
+            }
+            if not prev_currencies or currency is None or prev_currencies == {currency}:
+                previous_rate, *_ = _compute_refund_rate(prev_rows)
+        except QueryError:
+            previous_rate = None
+
+    status = "computed" if rate is not None else "not_computable"
+    reason = None
+    if status == "not_computable":
+        reason = "no_covered_days" if coverage == 0 else "zero_revenue"
+    return _value(
+        source="sales.refund_rate",
+        value=RefundRateResult(
+            product_id=product_id,
+            date_from=date_from,
+            date_to=date_to,
+            currency=currency,
+            status=status,
+            reason=reason,
+            refund_amount_total=refund_total,
+            revenue_total=revenue_total,
+            refund_rate=rate,
+            previous_refund_rate=previous_rate,
+            coverage_days=coverage,
+            days_in_range=days,
+            definition=REFUND_RATE_DEFINITION,
+        ),
+        period=_day_period(date_from, date_to),
+        is_empty=coverage == 0,
+    )
+
+
+MARGIN_CUSHION_DEFINITION = (
+    "margin cushion = (list_price - effective unit_cost - total_fees) / list_price; "
+    "cost and fees are the versions effective at query time"
+)
+
+
+def margin_cushion(
+    session: Session,
+    context: QueryContext,
+    *,
+    product_id: uuid.UUID,
+) -> QueryValue:
+    """单商品毛利安全垫；缺标价、缺成本或固定费用币种不一致时 not_computable。"""
+    product = _call(
+        get_product,
+        session=session,
+        owner_id=context.owner_id,
+        product_id=product_id,
+        **_view_all_kwargs(context),
+    )
+    now = datetime.now(UTC)
+    # 成本与费用配置始终按商品所属 owner 读取，避免跨租户混合费率。
+    cost_owner_id = product.owner_id
+    limitations: list[str] = []
+    list_price = product.list_price
+    currency = product.currency
+
+    def _not_computable(reason: str, extra: list[str] | None = None) -> QueryValue:
+        all_notes = [*limitations, *(extra or [])]
+        return _value(
+            source="pricing.margin_cushion",
+            value=MarginCushionResult(
+                product_id=product_id,
+                currency=currency,
+                list_price=list_price,
+                unit_cost=None,
+                total_fees=None,
+                cushion_rate=None,
+                status="not_computable",
+                reason=reason,
+                limitations=all_notes,
+                definition=MARGIN_CUSHION_DEFINITION,
+            ),
+            notes=tuple(all_notes),
+        )
+
+    if list_price is None:
+        return _not_computable("missing_list_price", ["product has no list price"])
+    if list_price <= 0:
+        return _not_computable("non_positive_list_price", ["list price must be positive"])
+
+    try:
+        cost = get_effective_cost(
+            session=session,
+            owner_id=cost_owner_id,
+            product_id=product_id,
+            as_of=now,
+        )
+    except CostNotFoundError:
+        return _not_computable("missing_cost", ["no effective cost version at query time"])
+    if cost.currency != currency:
+        return _not_computable(
+            "cost_currency_mismatch",
+            [f"cost currency {cost.currency} differs from product currency {currency}"],
+        )
+
+    fees = load_fee_configs(
+        session=session,
+        owner_id=cost_owner_id,
+        product_id=product_id,
+        platform=product.platform,
+        as_of=now,
+    )
+    total_fees, fee_error = _compute_total_fees(list_price, fees, currency)
+    if fee_error is not None:
+        return _not_computable(
+            fee_error,
+            [f"fixed fee currency differs from product currency {currency}"],
+        )
+
+    cushion = ((list_price - cost.unit_cost - total_fees) / list_price).quantize(
+        Decimal("0.0001")
+    )
+    return _value(
+        source="pricing.margin_cushion",
+        value=MarginCushionResult(
+            product_id=product_id,
+            currency=currency,
+            list_price=list_price,
+            unit_cost=cost.unit_cost,
+            total_fees=total_fees,
+            cushion_rate=cushion,
+            status="computed",
+            reason=None,
+            limitations=limitations,
+            definition=MARGIN_CUSHION_DEFINITION,
+        ),
+        notes=tuple(limitations),
+    )

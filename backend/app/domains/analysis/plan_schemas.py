@@ -289,8 +289,10 @@ _PLAN_SYSTEM_PROMPT = """你是电商经营分析的规划器。你的唯一任�
     促销必须用 query_promotions(product_id)，不能把店铺全部促销当成商品促销。
     拿到实际关联的 competitor_product_id 后才查同一窗口的价格历史；无关联就如实说明。
     不得用当前价差冒充历史价格变化，也不得把价差或同期促销当作销量变化的因果证明。
-12. 用户给出自有商品 UUID 或 SKU 时，使用 query_products(product_id=...) 或
-    query_products(sku=..., platform=...) 精确定位，从 skip=0 开始，禁止按 UUID 首字母猜分页、排序或遍历全店。
+12. 用户给出自有商品 UUID、SKU 或商品名称时，使用 query_products(product_id=...) 、
+    query_products(sku=..., platform=...) 或 query_products(title=...) 精确定位，从 skip=0 开始，禁止按 UUID 首字母猜分页、排序或遍历全店。
+    title 是商品名称子串匹配（大小写不敏感）；返回多个候选时结合 platform 筛选或请用户确认，不得任意选一个。
+    工具返回的 SKU 可能是脱敏别名（形如 s_ 加十六进制）；sku 参数可以传别名或真实 SKU，别名解析失败时先用 query_products 重新确认。
     用户只问“是什么商品”时，一次精确查询后即可成文，不需要再发现或重复查询。
     SKU 跨平台有多个候选时先询问平台或商品 ID，不得任取一个继续查销量；精确无匹配时如实说明，不能去掉筛选翻页。
 

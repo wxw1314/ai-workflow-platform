@@ -287,9 +287,9 @@ def test_tool_ignores_injected_identity_argument(
     )
 
     assert envelope["ok"] is True
-    # 结果仍受服务端 owner 过滤：能读到自己的商品
-    skus = {item["sku"] for item in envelope["data"]["items"]}
-    assert own_product.sku in skus
+    # 结果仍受服务端 owner 过滤：能读到自己的商品（脱敏后按标题识别）
+    titles = {item["title"] for item in envelope["data"]["items"]}
+    assert own_product.title in titles
 
 
 # --------------------------------------------------------------------------
