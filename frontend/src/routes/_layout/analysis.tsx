@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { isAxiosError } from "axios"
 import {
   BarChart3,
   Bot,
@@ -32,6 +33,7 @@ import {
   ReportCard,
 } from "@/components/Analysis/ReportCard"
 import { readAnalysisStream } from "@/components/Analysis/stream"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -49,7 +51,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Button } from "@/components/ui/button"
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? ""
 
@@ -102,6 +103,21 @@ function createMessageId() {
 // 确认该 ID 仍属于当前账号，再读取 Checkpointer 中保存的消息和报告。
 const SESSION_KEY = "analysis.activeConversation"
 
+type ConversationView = {
+  historyLoaded: boolean
+  messages: ChatMessage[]
+  error: string
+  retryQuery: string | null
+  sending: boolean
+}
+const emptyView = (): ConversationView => ({
+  historyLoaded: false,
+  messages: [],
+  error: "",
+  retryQuery: null,
+  sending: false,
+})
+
 function AnalysisPage() {
   const [conversations, setConversations] = useState<
     AnalysisConversationPublic[]
@@ -109,28 +125,49 @@ function AnalysisPage() {
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(null)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const viewsRef = useRef<Record<string, ConversationView>>({})
+  const [views, setViews] = useState<Record<string, ConversationView>>({})
+  const updateView = useCallback(
+    (id: string, update: (view: ConversationView) => ConversationView) => {
+      const next = {
+        ...viewsRef.current,
+        [id]: update(viewsRef.current[id] ?? emptyView()),
+      }
+      viewsRef.current = next
+      setViews(next)
+    },
+    [],
+  )
+  const { messages, error, retryQuery, sending } =
+    views[activeConversationId ?? ""] ?? emptyView()
+  function setError(error: string) {
+    updateView(activeConversationId ?? "", (view) => ({ ...view, error }))
+  }
   const [input, setInput] = useState("")
   const [loadingConversations, setLoadingConversations] = useState(true)
   const [loadingMessages, setLoadingMessages] = useState(false)
-  const [sending, setSending] = useState(false)
   const [changingConversation, setChangingConversation] = useState(false)
-  const [error, setError] = useState("")
-  const [retryQuery, setRetryQuery] = useState<string | null>(null)
 
   // 新建会话弹框：绑定对象可选（自由商品 / 竞品 / 不选）。
   const [createOpen, setCreateOpen] = useState(false)
   const [createTitle, setCreateTitle] = useState("")
-  const [targetType, setTargetType] = useState<"product" | "competitor" | "none">("none")
+  const [targetType, setTargetType] = useState<
+    "product" | "competitor" | "none"
+  >("none")
   const [productQuery, setProductQuery] = useState("")
   const [productOptions, setProductOptions] = useState<ProductPublic[]>([])
-  const [selectedProduct, setSelectedProduct] = useState<ProductPublic | null>(null)
+  const [selectedProduct, setSelectedProduct] = useState<ProductPublic | null>(
+    null,
+  )
   const [competitors, setCompetitors] = useState<CompetitorPublic[]>([])
   const [selectedCompetitorId, setSelectedCompetitorId] = useState("")
-  const [competitorProducts, setCompetitorProducts] = useState<CompetitorProductPublic[]>([])
+  const [competitorProducts, setCompetitorProducts] = useState<
+    CompetitorProductPublic[]
+  >([])
   const [selectedCompetitorProduct, setSelectedCompetitorProduct] =
     useState<CompetitorProductPublic | null>(null)
   const [createBusy, setCreateBusy] = useState(false)
+  const [createError, setCreateError] = useState("")
   const [pendingSendQuery, setPendingSendQuery] = useState<string | null>(null)
   const autoTitleRef = useRef("")
 
@@ -151,18 +188,15 @@ function AnalysisPage() {
 
   // 分别持有当前 SSE 请求和历史请求的控制器。ref 在事件处理时立即更新，
   // 可以在 React 下一次渲染前拦住重复发送，也可以在切换会话时取消旧历史请求。
-  const runRef = useRef<AbortController | null>(null)
+  const runsRef = useRef(new Map<string, AbortController>())
   const historyRef = useRef<AbortController | null>(null)
   const mutationRef = useRef(false)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
 
   const selectConversation = useCallback((id: string | null) => {
-    // 输入、错误和重试问题都属于切换前的会话，随消息一起清空。
+    // 分析状态保留在各会话中，切换只重置输入。
     setActiveConversationId(id)
-    setMessages([])
     setInput("")
-    setError("")
-    setRetryQuery(null)
     if (id) sessionStorage.setItem(SESSION_KEY, id)
     else sessionStorage.removeItem(SESSION_KEY)
   }, [])
@@ -173,6 +207,12 @@ function AnalysisPage() {
       const controller = new AbortController()
       historyRef.current = controller
       selectConversation(id)
+      // 本页已有消息（包括后台接收中的流）时直接恢复，避免历史覆盖实时结果。
+      if (viewsRef.current[id]?.historyLoaded || runsRef.current.has(id)) {
+        historyRef.current = null
+        setLoadingMessages(false)
+        return
+      }
       setLoadingMessages(true)
       try {
         const result =
@@ -183,22 +223,30 @@ function AnalysisPage() {
         // 旧请求可能恰好在取消时返回。写入页面前再检查一次，避免 A 会话的消息覆盖 B。
         if (controller.signal.aborted) return
         const { data: items } = result.data as { data: HistoryMessage[] }
-        setMessages(
-          items.map((item, index) => ({
+        updateView(id, (view) => ({
+          ...view,
+          historyLoaded: true,
+          error: "",
+          retryQuery: null,
+          messages: items.map((item, index) => ({
             id: `${id}-${index}`,
             type: item.type,
             content: item.content.slice(0, MAX_ANSWER_CHARS),
             report: parseReport(item.report),
           })),
-        )
+        }))
         const last = items[items.length - 1]
         // 最后的用户问题尚无已保存的助手回复，刷新后仍可用该问题发起重试。
         if (last?.type === "human") {
-          setRetryQuery(last.content)
-          setError("这条问题还没有已保存的分析结果。")
+          updateView(id, (view) => ({
+            ...view,
+            retryQuery: last.content,
+            error: "这条问题还没有已保存的分析结果。",
+          }))
         }
       } catch {
-        if (!controller.signal.aborted) setError("加载历史消息失败。")
+        if (!controller.signal.aborted)
+          updateView(id, (view) => ({ ...view, error: "加载历史消息失败。" }))
       } finally {
         // 旧请求的收尾不能清空新请求的控制器，也不能提前结束新会话的加载状态。
         if (historyRef.current === controller) {
@@ -207,7 +255,7 @@ function AnalysisPage() {
         }
       }
     },
-    [selectConversation],
+    [selectConversation, updateView],
   )
 
   useEffect(() => {
@@ -225,7 +273,8 @@ function AnalysisPage() {
         if (saved && rows.some((row) => row.id === saved))
           void loadMessages(saved)
       } catch {
-        if (!controller.signal.aborted) setError("加载会话列表失败。")
+        if (!controller.signal.aborted)
+          updateView("", (view) => ({ ...view, error: "加载会话列表失败。" }))
       } finally {
         if (!controller.signal.aborted) setLoadingConversations(false)
       }
@@ -233,13 +282,16 @@ function AnalysisPage() {
     void loadConversations()
     return () => {
       controller.abort()
-      runRef.current?.abort()
+      runsRef.current.forEach((controller) => {
+        controller.abort()
+      })
       historyRef.current?.abort()
       historyRef.current = null
     }
-  }, [loadMessages])
+  }, [loadMessages, updateView])
 
   useEffect(() => {
+    if (messages.length === 0) return
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [messages])
 
@@ -265,7 +317,8 @@ function AnalysisPage() {
   }
 
   function openCreateDialog(initialTitle = "") {
-    if (mutationRef.current || runRef.current || historyRef.current) return
+    if (mutationRef.current || historyRef.current) return
+    setCreateError("")
     setCreateTitle(initialTitle)
     setTargetType("none")
     setProductQuery("")
@@ -283,7 +336,10 @@ function AnalysisPage() {
     openCreateDialog()
   }
 
-  const selectedTarget: { kind: "product" | "competitor_product"; id: string } | null =
+  const selectedTarget: {
+    kind: "product" | "competitor_product"
+    id: string
+  } | null =
     targetType === "product" && selectedProduct
       ? { kind: "product", id: selectedProduct.id }
       : targetType === "competitor" && selectedCompetitorProduct
@@ -298,6 +354,7 @@ function AnalysisPage() {
     if (!title || targetUnresolved || createBusy) return
     mutationRef.current = true
     setCreateBusy(true)
+    setCreateError("")
     setChangingConversation(true)
     let conversationId: string | null = null
     try {
@@ -307,8 +364,16 @@ function AnalysisPage() {
         selectedTarget,
       )
       setCreateOpen(false)
-    } catch {
-      setError("创建会话失败。")
+    } catch (reason) {
+      const unavailable =
+        isAxiosError<{ detail?: unknown }>(reason) &&
+        reason.response?.status === 422 &&
+        reason.response.data.detail === "target not found"
+      setCreateError(
+        unavailable
+          ? "所选分析对象不存在或当前账号无权访问，请重新选择。"
+          : "创建会话失败，请稍后重试。",
+      )
     } finally {
       mutationRef.current = false
       setCreateBusy(false)
@@ -328,11 +393,12 @@ function AnalysisPage() {
     setRenameBusy(true)
     setChangingConversation(true)
     try {
-      const result =
-        await AnalysisAgentService.agentUpdateAnalysisConversation({
+      const result = await AnalysisAgentService.agentUpdateAnalysisConversation(
+        {
           path: { conversation_id: renameTarget.id },
           body: { title },
-        })
+        },
+      )
       const updated = result.data
       if (!updated) throw new Error("重命名失败。")
       setConversations((previous) =>
@@ -434,7 +500,12 @@ function AnalysisPage() {
   }, [createOpen, targetType, selectedCompetitorId])
 
   async function handleDeleteConversation(conv: AnalysisConversationPublic) {
-    if (mutationRef.current || runRef.current || historyRef.current) return
+    if (
+      mutationRef.current ||
+      runsRef.current.has(conv.id) ||
+      historyRef.current
+    )
+      return
     if (!window.confirm(`确定删除会话「${conv.title}」吗？`)) return
     mutationRef.current = true
     setChangingConversation(true)
@@ -465,14 +536,14 @@ function AnalysisPage() {
     const query = rawQuery.trim()
     if (
       !query ||
-      runRef.current ||
+      runsRef.current.has(presetConversationId ?? activeConversationId ?? "") ||
       historyRef.current ||
       mutationRef.current ||
       loadingConversations ||
       [...query].length > 2000
     )
       return
-    let conversationId = presetConversationId ?? activeConversationId
+    const conversationId = presetConversationId ?? activeConversationId
     if (!conversationId) {
       // 无活动会话时先让用户命名并可选绑定对象，确认后再创建会话并发送。
       openCreateDialog(query.slice(0, 40))
@@ -480,10 +551,25 @@ function AnalysisPage() {
       return
     }
     const controller = new AbortController()
-    runRef.current = controller
-    setSending(true)
-    setError("")
-    setRetryQuery(null)
+    runsRef.current.set(conversationId, controller)
+    // 此闭包始终写入发起请求的会话，切换页面不会改变事件归属。
+    const id = conversationId
+    function setMessages(update: (messages: ChatMessage[]) => ChatMessage[]) {
+      updateView(id, (view) => ({ ...view, messages: update(view.messages) }))
+    }
+    function setError(error: string) {
+      updateView(id, (view) => ({ ...view, error }))
+    }
+    function setRetryQuery(retryQuery: string | null) {
+      updateView(id, (view) => ({ ...view, retryQuery }))
+    }
+    updateView(id, (view) => ({
+      ...view,
+      sending: true,
+      historyLoaded: true,
+      error: "",
+      retryQuery: null,
+    }))
 
     const assistantId = createMessageId()
     // 报告可以早于 done 到达。先在本次请求内暂存，等收到 done 再交给消息卡片。
@@ -623,14 +709,13 @@ function AnalysisPage() {
             : previous
         })
       }
-      runRef.current = null
-      setSending(false)
+      runsRef.current.delete(id)
+      updateView(id, (view) => ({ ...view, sending: false }))
     }
   }
 
-  const conversationBusy =
-    loadingConversations || changingConversation || sending
-  const composerBusy = conversationBusy || loadingMessages
+  const conversationBusy = loadingConversations || changingConversation
+  const composerBusy = conversationBusy || loadingMessages || sending
 
   return (
     <div className="flex h-[calc(100vh-4rem)] min-h-[600px] overflow-hidden">
@@ -642,7 +727,7 @@ function AnalysisPage() {
             <button
               type="button"
               onClick={() => void handleNewConversation()}
-              disabled={composerBusy}
+              disabled={conversationBusy || loadingMessages}
               aria-label="新建分析会话"
               className="rounded-md p-1.5 hover:bg-accent"
               title="新建分析会话"
@@ -678,7 +763,7 @@ function AnalysisPage() {
                   type="button"
                   disabled={conversationBusy}
                   onClick={() => {
-                    if (mutationRef.current || runRef.current) return
+                    if (mutationRef.current) return
                     void loadMessages(conv.id)
                   }}
                   className="flex min-w-0 flex-1 items-center gap-2 text-left"
@@ -688,11 +773,18 @@ function AnalysisPage() {
                     className="shrink-0 text-muted-foreground"
                   />
                   <span className="truncate">{conv.title}</span>
+                  {views[conv.id]?.sending && (
+                    <Loader2
+                      size={12}
+                      className="shrink-0 animate-spin"
+                      aria-label="分析中"
+                    />
+                  )}
                 </button>
                 <button
                   type="button"
                   aria-label="重命名会话"
-                  disabled={composerBusy}
+                  disabled={conversationBusy}
                   onClick={() => {
                     setRenameTarget(conv)
                     setRenameTitle(conv.title ?? "")
@@ -704,7 +796,7 @@ function AnalysisPage() {
                 <button
                   type="button"
                   aria-label="删除会话"
-                  disabled={composerBusy}
+                  disabled={conversationBusy || !!views[conv.id]?.sending}
                   onClick={() => void handleDeleteConversation(conv)}
                   className="shrink-0 rounded p-1 opacity-0 hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
                 >
@@ -912,7 +1004,10 @@ function AnalysisPage() {
               {sending ? (
                 <button
                   type="button"
-                  onClick={() => runRef.current?.abort()}
+                  onClick={() =>
+                    activeConversationId &&
+                    runsRef.current.get(activeConversationId)?.abort()
+                  }
                   className="inline-flex shrink-0 items-center gap-2 rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground"
                 >
                   <Square size={14} />
@@ -982,7 +1077,9 @@ function AnalysisPage() {
 
             {targetType === "product" && (
               <div className="space-y-2">
-                <Label htmlFor="analysis-product-search">搜索商品（标题或 SKU）</Label>
+                <Label htmlFor="analysis-product-search">
+                  搜索商品（标题或 SKU）
+                </Label>
                 <Input
                   id="analysis-product-search"
                   value={productQuery}
@@ -991,7 +1088,9 @@ function AnalysisPage() {
                 />
                 <div className="max-h-40 overflow-y-auto rounded-md border">
                   {productOptions.length === 0 ? (
-                    <p className="p-3 text-sm text-muted-foreground">没有匹配的商品。</p>
+                    <p className="p-3 text-sm text-muted-foreground">
+                      没有匹配的商品。
+                    </p>
                   ) : (
                     productOptions.map((product) => (
                       <button
@@ -1017,7 +1116,8 @@ function AnalysisPage() {
                 </div>
                 {selectedProduct && (
                   <p className="text-xs text-muted-foreground">
-                    已选择：{selectedProduct.title}（SKU：{selectedProduct.sku}）
+                    已选择：{selectedProduct.title}（SKU：{selectedProduct.sku}
+                    ）
                   </p>
                 )}
               </div>
@@ -1066,7 +1166,9 @@ function AnalysisPage() {
                               : ""
                           }`}
                         >
-                          <span className="truncate">{product.display_name}</span>
+                          <span className="truncate">
+                            {product.display_name}
+                          </span>
                         </button>
                       ))
                     )}
@@ -1095,6 +1197,11 @@ function AnalysisPage() {
               />
             </div>
           </div>
+          {createError && (
+            <p role="alert" className="text-sm text-destructive">
+              {createError}
+            </p>
+          )}
           <DialogFooter>
             <Button
               type="button"
@@ -1111,7 +1218,7 @@ function AnalysisPage() {
                 createBusy ||
                 !createTitle.trim() ||
                 targetUnresolved ||
-                composerBusy
+                conversationBusy
               }
             >
               {createBusy ? "创建中..." : "确认"}
