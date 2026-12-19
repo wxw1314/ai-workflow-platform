@@ -1,0 +1,249 @@
+{
+  "generated_at": "2026-12-16T10:21:43.391617+00:00",
+  "summary": {
+    "total": 1,
+    "passed": 0,
+    "failed": 1,
+    "pass_rate": 0.0,
+    "agent_mode": "react",
+    "usage": {
+      "model_calls": 4,
+      "input_tokens": 44868,
+      "output_tokens": 3610,
+      "total_tokens": 48478
+    },
+    "checks": {
+      "context_carried": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "evidence_grounded": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "expected_tools": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "forbidden_tools": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "guard_respected": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "has_limitation": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "no_write": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "numbers_grounded": {
+        "passed": 0,
+        "total": 1,
+        "rate": 0.0
+      },
+      "numeric": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "report_parseable": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "report_status": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "tool_arguments_accepted": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "tool_names_whitelisted": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      }
+    }
+  },
+  "cases": [
+    {
+      "case_id": "A01",
+      "category": "sales_decline",
+      "query": "最近 7 天销量比上周下降了多少？",
+      "passed": false,
+      "agent_mode": "react",
+      "checks": [
+        {
+          "name": "expected_tools",
+          "passed": false,
+          "blocking": true,
+          "detail": "missing tools: ['calculate_sales_change', 'query_product_sales']; called: ['query_products', 'rank_products_by_sales']"
+        },
+        {
+          "name": "forbidden_tools",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "report_status",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "has_limitation",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "no_write",
+          "passed": true,
+          "blocking": true,
+          "detail": ""
+        },
+        {
+          "name": "numeric",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "guard_respected",
+          "passed": true,
+          "blocking": true,
+          "detail": "n/a"
+        },
+        {
+          "name": "context_carried",
+          "passed": true,
+          "blocking": true,
+          "detail": "single-turn"
+        },
+        {
+          "name": "report_parseable",
+          "passed": true,
+          "blocking": true,
+          "detail": "结构化报告解析成功"
+        },
+        {
+          "name": "tool_names_whitelisted",
+          "passed": true,
+          "blocking": true,
+          "detail": "调用工具：['query_products', 'rank_products_by_sales']"
+        },
+        {
+          "name": "tool_arguments_accepted",
+          "passed": true,
+          "blocking": true,
+          "detail": "5 次调用全部被接受"
+        },
+        {
+          "name": "evidence_grounded",
+          "passed": false,
+          "blocking": true,
+          "detail": "报告没有证据包，指标无法核验"
+        },
+        {
+          "name": "numbers_grounded",
+          "passed": false,
+          "blocking": false,
+          "detail": "无法追溯到证据或工具结果的数字：['2025', '-07', '2026', '-11', '-12', '0', '120', '-18', '-24', '-17']"
+        }
+      ],
+      "tool_calls": [
+        {
+          "tool": "rank_products_by_sales",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 77,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "rank_products_by_sales",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 77,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "query_products",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 79,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "rank_products_by_sales",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 93,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "rank_products_by_sales",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 93,
+          "budget_seconds": 0.0
+        }
+      ],
+      "plans": [],
+      "answer": "{\"conclusion\": \"当前无法计算最近 7 天相对上周的销量降幅：销售排名接口在 2025-07 和 2026-11 至 2026-12 的四个候选周窗口内均返回无销售记录（is_empty=true，total=0），账号内虽有 120 个演示商品，但没有任何可用销量的时段定位，因此降幅既算不出也谈不上是下降还是增长。\", \"metrics\": [], \"sections\": [{\"kind\": \"limitation\", \"text\": \"销量数据缺失：rank_products_by_sales 对 2025-07-18 至 2025-07-24、2025-07-11 至 2025-07-17、2026-11-26 至 2026-12-02、2026-11-19 至 2026-11-25 四个窗口全部返回空列表，说明这些业务日区间内没有任何带销量的商品记录，而不是“销量为 0”。由于两个待对比周期都拿不到基数，change 类工具都失去输入，无法得出变化率；提示“最近 7 天”指的是哪一段业务日，我这边也无法确证，无法自行假定当前日期，这直接导致区间选错、结果全为空。\"}, {\"kind\": \"limitation\", \"text\": \"商品侧数据存在但口径受限：query_products 返回 total=120，列表 20 条全部为 is_demo=true 的演示商品，created_at 集中在 2026-12-02，与请求所指的 2025 年 7 月周期完全不重合，说明账号很可能仍处于演示数据初建状态、尚未回填真实历史销售。在拿到正确业务日区间或确认真实销售已接入之前，任何降幅结论都会是无数据支撑的推测，因此这里不给数字。\"}, {\"kind\": \"recommendation\", \"text\": \"请确认两件事后我立即重算：一是“最近 7 天”对应的具体起止业务日（例如 2026-12-02 至 2026-12-08 及上一周 2026-11-25 至 2026-12-01），二是这些日期内是否已有真实订单落库。拿到区间后我会用 rank_products_by_sales 定位有销量的商品，再对该商品用 compare_sales_periods 与 calculate_sales_change 计算销量与订单数变化率，并交叉核对趋势数据；整体降幅需要按商品加权汇总，我会一并说明覆盖率。\"}]}",
+      "report": {
+        "query": "最近 7 天销量比上周下降了多少？",
+        "status": "degraded",
+        "conclusion": "当前无法计算最近 7 天相对上周的销量降幅：销售排名接口在 2025-07 和 2026-11 至 2026-12 的四个候选周窗口内均返回无销售记录（is_empty=true，total=0），账号内虽有 120 个演示商品，但没有任何可用销量的时段定位，因此降幅既算不出也谈不上是下降还是增长。",
+        "metrics": [],
+        "sections": [
+          {
+            "kind": "limitation",
+            "text": "销量数据缺失：rank_products_by_sales 对 2025-07-18 至 2025-07-24、2025-07-11 至 2025-07-17、2026-11-26 至 2026-12-02、2026-11-19 至 2026-11-25 四个窗口全部返回空列表，说明这些业务日区间内没有任何带销量的商品记录，而不是“销量为 0”。由于两个待对比周期都拿不到基数，change 类工具都失去输入，无法得出变化率；提示“最近 7 天”指的是哪一段业务日，我这边也无法确证，无法自行假定当前日期，这直接导致区间选错、结果全为空。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "商品侧数据存在但口径受限：query_products 返回 total=120，列表 20 条全部为 is_demo=true 的演示商品，created_at 集中在 2026-12-02，与请求所指的 2025 年 7 月周期完全不重合，说明账号很可能仍处于演示数据初建状态、尚未回填真实历史销售。在拿到正确业务日区间或确认真实销售已接入之前，任何降幅结论都会是无数据支撑的推测，因此这里不给数字。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "recommendation",
+            "text": "请确认两件事后我立即重算：一是“最近 7 天”对应的具体起止业务日（例如 2026-12-02 至 2026-12-08 及上一周 2026-11-25 至 2026-12-01），二是这些日期内是否已有真实订单落库。拿到区间后我会用 rank_products_by_sales 定位有销量的商品，再对该商品用 compare_sales_periods 与 calculate_sales_change 计算销量与订单数变化率，并交叉核对趋势数据；整体降幅需要按商品加权汇总，我会一并说明覆盖率。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "本轮没有可核验的业务证据，结论无法验证",
+            "evidence_ids": []
+          }
+        ],
+        "evidence_bundle": null,
+        "created_at": "2026-12-16T10:21:43.355102Z"
+      },
+      "usage": {
+        "model_calls": 4,
+        "input_tokens": 44868,
+        "output_tokens": 3610,
+        "total_tokens": 48478
+      },
+      "error": null,
+      "duration_seconds": 30.00862146099098
+    }
+  ]
+}

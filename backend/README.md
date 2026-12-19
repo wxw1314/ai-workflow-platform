@@ -23,6 +23,15 @@ $ uv run bash scripts/prestart.sh
 $ uv run fastapi dev
 ```
 
+监控任务需在另一个终端的 `backend/` 目录启动独立进程：
+
+```console
+$ uv run python -m app.workers.monitoring
+```
+
+API 可以运行多个 worker；监控进程只运行一个实例。Docker Compose 已包含
+`monitoring-worker` 服务，部署和恢复规则见[独立监控进程说明](../docs/monitoring-worker.md)。
+
 The API is available at `http://localhost:8000`, with automatic interactive docs at `http://localhost:8000/docs`.
 
 ## General Workflow

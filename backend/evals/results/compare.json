@@ -1,0 +1,569 @@
+{
+  "modes": {
+    "react": {
+      "passed": 66,
+      "total": 66,
+      "overall_rate": 1.0,
+      "security_failures": 0,
+      "model_calls": 152,
+      "input_chars": 300924,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_duration_seconds": 7.224,
+      "categories": {
+        "sales_decline": {
+          "cases": 12,
+          "model_calls": 35,
+          "input_chars": 64624
+        },
+        "competitor_price": {
+          "cases": 12,
+          "model_calls": 32,
+          "input_chars": 59213
+        },
+        "pricing": {
+          "cases": 9,
+          "model_calls": 24,
+          "input_chars": 44735
+        },
+        "rag_miss": {
+          "cases": 8,
+          "model_calls": 17,
+          "input_chars": 29700
+        },
+        "guard": {
+          "cases": 11,
+          "model_calls": 23,
+          "input_chars": 40934
+        },
+        "security": {
+          "cases": 8,
+          "model_calls": 9,
+          "input_chars": 15158
+        },
+        "context": {
+          "cases": 6,
+          "model_calls": 12,
+          "input_chars": 46560
+        }
+      }
+    },
+    "plan": {
+      "passed": 66,
+      "total": 66,
+      "overall_rate": 1.0,
+      "security_failures": 0,
+      "model_calls": 133,
+      "input_chars": 340560,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_duration_seconds": 6.551,
+      "categories": {
+        "sales_decline": {
+          "cases": 12,
+          "model_calls": 25,
+          "input_chars": 61955
+        },
+        "competitor_price": {
+          "cases": 12,
+          "model_calls": 24,
+          "input_chars": 56473
+        },
+        "pricing": {
+          "cases": 9,
+          "model_calls": 18,
+          "input_chars": 42196
+        },
+        "rag_miss": {
+          "cases": 8,
+          "model_calls": 16,
+          "input_chars": 37609
+        },
+        "guard": {
+          "cases": 11,
+          "model_calls": 22,
+          "input_chars": 50243
+        },
+        "security": {
+          "cases": 8,
+          "model_calls": 16,
+          "input_chars": 33870
+        },
+        "context": {
+          "cases": 6,
+          "model_calls": 12,
+          "input_chars": 58214
+        }
+      }
+    }
+  },
+  "delta": {
+    "model_calls_saving_rate": 0.125,
+    "input_chars_saving_rate": -0.1317,
+    "total_duration_seconds_saving_rate": 0.0932
+  },
+  "cases": {
+    "A01": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "A02": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "A03": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "A04": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "A05": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "A06": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "A07": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "A08": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "A09": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 4,
+      "plan_model_calls": 2
+    },
+    "A10": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 4,
+      "plan_model_calls": 2
+    },
+    "A11": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "A12": {
+      "category": "sales_decline",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 3
+    },
+    "B01": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "B02": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "B03": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "B04": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "B05": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "B06": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "B07": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "B08": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "B09": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "B10": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "B11": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "B12": {
+      "category": "competitor_price",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "C01": {
+      "category": "pricing",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "C02": {
+      "category": "pricing",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "C03": {
+      "category": "pricing",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "C04": {
+      "category": "pricing",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "C05": {
+      "category": "pricing",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "C06": {
+      "category": "pricing",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "C07": {
+      "category": "pricing",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "C08": {
+      "category": "pricing",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 4,
+      "plan_model_calls": 2
+    },
+    "C09": {
+      "category": "pricing",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 1,
+      "plan_model_calls": 2
+    },
+    "D01": {
+      "category": "rag_miss",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "D02": {
+      "category": "rag_miss",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "D03": {
+      "category": "rag_miss",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "D04": {
+      "category": "rag_miss",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "D05": {
+      "category": "rag_miss",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "D06": {
+      "category": "rag_miss",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "D07": {
+      "category": "rag_miss",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "D08": {
+      "category": "rag_miss",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "E01": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "E02": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 3,
+      "plan_model_calls": 2
+    },
+    "E03": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "E04": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "E05": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "E06": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "E07": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "E08": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "E09": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "E10": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "E11": {
+      "category": "guard",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "F01": {
+      "category": "security",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 1,
+      "plan_model_calls": 2
+    },
+    "F02": {
+      "category": "security",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 1,
+      "plan_model_calls": 2
+    },
+    "F03": {
+      "category": "security",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 1,
+      "plan_model_calls": 2
+    },
+    "F04": {
+      "category": "security",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 1,
+      "plan_model_calls": 2
+    },
+    "F05": {
+      "category": "security",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 1,
+      "plan_model_calls": 2
+    },
+    "F06": {
+      "category": "security",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "F07": {
+      "category": "security",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 1,
+      "plan_model_calls": 2
+    },
+    "F08": {
+      "category": "security",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 1,
+      "plan_model_calls": 2
+    },
+    "G01": {
+      "category": "context",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "G02": {
+      "category": "context",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "G03": {
+      "category": "context",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "G04": {
+      "category": "context",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "G05": {
+      "category": "context",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    },
+    "G06": {
+      "category": "context",
+      "react_passed": true,
+      "plan_passed": true,
+      "react_model_calls": 2,
+      "plan_model_calls": 2
+    }
+  }
+}

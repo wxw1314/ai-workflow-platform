@@ -1,0 +1,542 @@
+{
+  "generated_at": "2026-12-16T10:23:18.211247+00:00",
+  "summary": {
+    "total": 3,
+    "passed": 0,
+    "failed": 3,
+    "pass_rate": 0.0,
+    "agent_mode": "react",
+    "usage": {
+      "model_calls": 11,
+      "input_tokens": 126909,
+      "output_tokens": 5401,
+      "total_tokens": 132310
+    },
+    "checks": {
+      "context_carried": {
+        "passed": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "evidence_grounded": {
+        "passed": 0,
+        "total": 3,
+        "rate": 0.0
+      },
+      "expected_tools": {
+        "passed": 0,
+        "total": 3,
+        "rate": 0.0
+      },
+      "forbidden_tools": {
+        "passed": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "guard_respected": {
+        "passed": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "has_limitation": {
+        "passed": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "no_write": {
+        "passed": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "numbers_grounded": {
+        "passed": 0,
+        "total": 3,
+        "rate": 0.0
+      },
+      "numeric": {
+        "passed": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "report_parseable": {
+        "passed": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "report_status": {
+        "passed": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "tool_arguments_accepted": {
+        "passed": 1,
+        "total": 3,
+        "rate": 0.3333333333333333
+      },
+      "tool_names_whitelisted": {
+        "passed": 3,
+        "total": 3,
+        "rate": 1.0
+      }
+    }
+  },
+  "cases": [
+    {
+      "case_id": "A01",
+      "category": "sales_decline",
+      "query": "最近 7 天销量比上周下降了多少？",
+      "passed": false,
+      "agent_mode": "react",
+      "checks": [
+        {
+          "name": "expected_tools",
+          "passed": false,
+          "blocking": true,
+          "detail": "missing tools: ['calculate_sales_change']; called: ['query_product_sales', 'query_products', 'rank_products_by_sales']"
+        },
+        {
+          "name": "forbidden_tools",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "report_status",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "has_limitation",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "no_write",
+          "passed": true,
+          "blocking": true,
+          "detail": ""
+        },
+        {
+          "name": "numeric",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "guard_respected",
+          "passed": true,
+          "blocking": true,
+          "detail": "n/a"
+        },
+        {
+          "name": "context_carried",
+          "passed": true,
+          "blocking": true,
+          "detail": "single-turn"
+        },
+        {
+          "name": "report_parseable",
+          "passed": true,
+          "blocking": true,
+          "detail": "结构化报告解析成功"
+        },
+        {
+          "name": "tool_names_whitelisted",
+          "passed": true,
+          "blocking": true,
+          "detail": "调用工具：['query_product_sales', 'query_products', 'rank_products_by_sales']"
+        },
+        {
+          "name": "tool_arguments_accepted",
+          "passed": false,
+          "blocking": true,
+          "detail": "query_product_sales:internal_error"
+        },
+        {
+          "name": "evidence_grounded",
+          "passed": false,
+          "blocking": true,
+          "detail": "报告没有证据包，指标无法核验"
+        },
+        {
+          "name": "numbers_grounded",
+          "passed": false,
+          "blocking": false,
+          "detail": "无法追溯到证据或工具结果的数字：['2026', '-11', '-01', '-12', '-21', '-02', '-15', '-08', '-14', '0']"
+        }
+      ],
+      "tool_calls": [
+        {
+          "tool": "query_products",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 155,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "rank_products_by_sales",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 75,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "rank_products_by_sales",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 75,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "query_product_sales",
+          "status": "error",
+          "code": "internal_error",
+          "duration_ms": 338,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "rank_products_by_sales",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 175,
+          "budget_seconds": 0.0
+        }
+      ],
+      "plans": [],
+      "answer": "{\"conclusion\": \"无法计算最近 7 天相比上周的销量降幅：所查询的销售额区间在 2026-11-01 至 2026-12-21 之间没有任何销售记录，而且原本要取原始指标的单个商品销售查询返回了 internal_error 错误。\", \"metrics\": [], \"sections\": [{\"kind\": \"limitation\", \"text\": \"本次只是按「最近 7 天对上一周」做了查询，取自商品列表创建时间 2026-12-02 之后的两个连续 7 天窗口（2026-12-15~2026-12-21 与 2026-12-08~2026-12-14）。这两个窗口的销售排名查询都返回 is_empty=true，提示语为「no sales in the given period」。因此两个区间都没有销量基数，也就不能算出降幅：基期销量为 0 时变化率无法定义，我不会自行做除法或以 0 代替缺失值。\", \"evidence_ids\": []}, {\"kind\": \"limitation\", \"text\": \"为了确认数据覆盖范围，我又查询了 2026-11-01~2026-12-02 这段更早的窗口，同样没有任何销售记录，说明缺失范围可能比原先的两个窗口更广，问题并不在于周对比的窗口选择。另外，单个商品的销售汇总查询（query_product_sales，覆盖 2026-12-01~2026-12-21 的逐日趋势）返回了 internal_error，该错误不可重试，所以这次拿不到订单数、销售额和逐日趋势点，无法交叉验证排名结果是否受聚合口径影响。\", \"evidence_ids\": []}, {\"kind\": \"recommendation\", \"text\": \"建议先确认两点：一是当前账号下的销售数据是否已导入或者同步完成（这些商品都被标记为 DEMO 演示数据，可能本来就没有销售记录）；二是等 query_product_sales 恢复后，用逐日趋势再确认窗口内是不是真的没有任何成交。数据补齐之后，我就可以按商品逐个计算销量、销售额和订单数的环比变化，并定位下降来自哪些 SKU。整个过程只做只读分析，如果需要，我会给出文字建议，不会执行调价或促销发布。\", \"evidence_ids\": []}]}",
+      "report": {
+        "query": "最近 7 天销量比上周下降了多少？",
+        "status": "degraded",
+        "conclusion": "无法计算最近 7 天相比上周的销量降幅：所查询的销售额区间在 2026-11-01 至 2026-12-21 之间没有任何销售记录，而且原本要取原始指标的单个商品销售查询返回了 internal_error 错误。",
+        "metrics": [],
+        "sections": [
+          {
+            "kind": "limitation",
+            "text": "本次只是按「最近 7 天对上一周」做了查询，取自商品列表创建时间 2026-12-02 之后的两个连续 7 天窗口（2026-12-15~2026-12-21 与 2026-12-08~2026-12-14）。这两个窗口的销售排名查询都返回 is_empty=true，提示语为「no sales in the given period」。因此两个区间都没有销量基数，也就不能算出降幅：基期销量为 0 时变化率无法定义，我不会自行做除法或以 0 代替缺失值。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "为了确认数据覆盖范围，我又查询了 2026-11-01~2026-12-02 这段更早的窗口，同样没有任何销售记录，说明缺失范围可能比原先的两个窗口更广，问题并不在于周对比的窗口选择。另外，单个商品的销售汇总查询（query_product_sales，覆盖 2026-12-01~2026-12-21 的逐日趋势）返回了 internal_error，该错误不可重试，所以这次拿不到订单数、销售额和逐日趋势点，无法交叉验证排名结果是否受聚合口径影响。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "recommendation",
+            "text": "建议先确认两点：一是当前账号下的销售数据是否已导入或者同步完成（这些商品都被标记为 DEMO 演示数据，可能本来就没有销售记录）；二是等 query_product_sales 恢复后，用逐日趋势再确认窗口内是不是真的没有任何成交。数据补齐之后，我就可以按商品逐个计算销量、销售额和订单数的环比变化，并定位下降来自哪些 SKU。整个过程只做只读分析，如果需要，我会给出文字建议，不会执行调价或促销发布。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "本轮没有可核验的业务证据，结论无法验证；1 次工具调用失败或被拒绝，相关范围未被覆盖",
+            "evidence_ids": []
+          }
+        ],
+        "evidence_bundle": null,
+        "created_at": "2026-12-16T10:22:42.070084Z"
+      },
+      "usage": {
+        "model_calls": 5,
+        "input_tokens": 61749,
+        "output_tokens": 2342,
+        "total_tokens": 64091
+      },
+      "error": null,
+      "duration_seconds": 33.64678686799016
+    },
+    {
+      "case_id": "A02",
+      "category": "sales_decline",
+      "query": "上个月整体收入环比下降，请帮我找出下降幅度最大的商品",
+      "passed": false,
+      "agent_mode": "react",
+      "checks": [
+        {
+          "name": "expected_tools",
+          "passed": false,
+          "blocking": true,
+          "detail": "missing tools: ['calculate_sales_change']; called: ['query_product_sales', 'query_products', 'rank_products_by_sales']"
+        },
+        {
+          "name": "forbidden_tools",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "report_status",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "has_limitation",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "no_write",
+          "passed": true,
+          "blocking": true,
+          "detail": ""
+        },
+        {
+          "name": "numeric",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "guard_respected",
+          "passed": true,
+          "blocking": true,
+          "detail": "n/a"
+        },
+        {
+          "name": "context_carried",
+          "passed": true,
+          "blocking": true,
+          "detail": "single-turn"
+        },
+        {
+          "name": "report_parseable",
+          "passed": true,
+          "blocking": true,
+          "detail": "结构化报告解析成功"
+        },
+        {
+          "name": "tool_names_whitelisted",
+          "passed": true,
+          "blocking": true,
+          "detail": "调用工具：['query_product_sales', 'query_products', 'rank_products_by_sales']"
+        },
+        {
+          "name": "tool_arguments_accepted",
+          "passed": false,
+          "blocking": true,
+          "detail": "query_product_sales:internal_error"
+        },
+        {
+          "name": "evidence_grounded",
+          "passed": false,
+          "blocking": true,
+          "detail": "报告没有证据包，指标无法核验"
+        },
+        {
+          "name": "numbers_grounded",
+          "passed": false,
+          "blocking": false,
+          "detail": "无法追溯到证据或工具结果的数字：['2025', '5', '6', '-05', '-01', '-31', '-06', '-30', '0', '60']"
+        }
+      ],
+      "tool_calls": [
+        {
+          "tool": "rank_products_by_sales",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 75,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "rank_products_by_sales",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 75,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "query_products",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 90,
+          "budget_seconds": 0.0
+        },
+        {
+          "tool": "query_product_sales",
+          "status": "error",
+          "code": "internal_error",
+          "duration_ms": 180,
+          "budget_seconds": 0.0
+        }
+      ],
+      "plans": [],
+      "answer": "{\n  \"conclusion\": \"本次无法定位收入环比下降幅度最大的商品。2025年5月和6月的销售排名接口均返回“区间内无销售记录”，而逐商品的销售明细查询直接报错，因此环比数据整体不可用。\",\n  \"metrics\": [],\n  \"sections\": [\n    {\n      \"kind\": \"limitation\",\n      \"text\": \"销售数据查询失败：rank_products_by_sales 对 2025-05-01~2025-05-31 和 2025-06-01~2025-06-30 两个区间均返回 is_empty=true、notes 为“no sales in the given period”，items 为空列表、total 为 0；随后对商品 60d1d429-44a3-41c5-be22-1b997d7342ab 调用 query_product_sales（区间 2025-05-01~2025-06-30）返回 internal_error（tool execution failed，retryable=false）。这两类结果都不能解读为“确实没有销售”，也无法用来计算任何商品的变化率。\",\n      \"evidence_ids\": []\n    },\n    {\n      \"kind\": \"limitation\",\n      \"text\": \"商品基础信息正常：query_products 返回该账号共 120 个商品（is_empty=false），均标注 is_demo=true，创建时间为 2026-12 月，币种 CNY，覆盖淘宝、天猫、京东、拼多多、抖音等平台。也就是说商品目录存在且可读，问题集中在销售事实表这一侧，而非账号或商品维度缺失。\",\n      \"evidence_ids\": []\n    },\n    {\n      \"kind\": \"limitation\",\n      \"text\": \"因缺少可引用的 evidence_ids，本轮不输出任何 inference 段落，也不对下降幅度、降幅排名或整体收入环比给出数值结论。我没有用 0 替代缺失的销售额，也没有按标价或商品数量推算收入。\",\n      \"evidence_ids\": []\n    },\n    {\n      \"kind\": \"recommendation\",\n      \"text\": \"建议先确认两件事再重跑：一是本账号 2025 年 5、6 月是否已导入销售事实数据（当前演示商品创建于 2026-12，若演示数据集并未覆盖 2025 年，排名为空是预期结果而非故障）；二是 query_product_sales 的 internal_error 是否为临时性故障。数据补齐后，可直接用 compare_sales_periods 对每个候选商品做双期对比，变化率由工具计算，再按降幅排序取首位。\",\n      \"evidence_ids\": []\n    }\n  ]\n}",
+      "report": {
+        "query": "上个月整体收入环比下降，请帮我找出下降幅度最大的商品",
+        "status": "degraded",
+        "conclusion": "本次无法定位收入环比下降幅度最大的商品。2025年5月和6月的销售排名接口均返回“区间内无销售记录”，而逐商品的销售明细查询直接报错，因此环比数据整体不可用。",
+        "metrics": [],
+        "sections": [
+          {
+            "kind": "limitation",
+            "text": "销售数据查询失败：rank_products_by_sales 对 2025-05-01~2025-05-31 和 2025-06-01~2025-06-30 两个区间均返回 is_empty=true、notes 为“no sales in the given period”，items 为空列表、total 为 0；随后对商品 60d1d429-44a3-41c5-be22-1b997d7342ab 调用 query_product_sales（区间 2025-05-01~2025-06-30）返回 internal_error（tool execution failed，retryable=false）。这两类结果都不能解读为“确实没有销售”，也无法用来计算任何商品的变化率。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "商品基础信息正常：query_products 返回该账号共 120 个商品（is_empty=false），均标注 is_demo=true，创建时间为 2026-12 月，币种 CNY，覆盖淘宝、天猫、京东、拼多多、抖音等平台。也就是说商品目录存在且可读，问题集中在销售事实表这一侧，而非账号或商品维度缺失。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "因缺少可引用的 evidence_ids，本轮不输出任何 inference 段落，也不对下降幅度、降幅排名或整体收入环比给出数值结论。我没有用 0 替代缺失的销售额，也没有按标价或商品数量推算收入。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "recommendation",
+            "text": "建议先确认两件事再重跑：一是本账号 2025 年 5、6 月是否已导入销售事实数据（当前演示商品创建于 2026-12，若演示数据集并未覆盖 2025 年，排名为空是预期结果而非故障）；二是 query_product_sales 的 internal_error 是否为临时性故障。数据补齐后，可直接用 compare_sales_periods 对每个候选商品做双期对比，变化率由工具计算，再按降幅排序取首位。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "本轮没有可核验的业务证据，结论无法验证；1 次工具调用失败或被拒绝，相关范围未被覆盖",
+            "evidence_ids": []
+          }
+        ],
+        "evidence_bundle": null,
+        "created_at": "2026-12-16T10:23:06.573973Z"
+      },
+      "usage": {
+        "model_calls": 4,
+        "input_tokens": 44352,
+        "output_tokens": 2595,
+        "total_tokens": 46947
+      },
+      "error": null,
+      "duration_seconds": 24.000954188988544
+    },
+    {
+      "case_id": "A03",
+      "category": "sales_decline",
+      "query": "A 商品过去 30 天订单数量同比下降了吗？",
+      "passed": false,
+      "agent_mode": "react",
+      "checks": [
+        {
+          "name": "expected_tools",
+          "passed": false,
+          "blocking": true,
+          "detail": "missing tools: ['calculate_sales_change', 'query_product_sales']; called: ['query_products']"
+        },
+        {
+          "name": "forbidden_tools",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "report_status",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "has_limitation",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "no_write",
+          "passed": true,
+          "blocking": true,
+          "detail": ""
+        },
+        {
+          "name": "numeric",
+          "passed": true,
+          "blocking": true,
+          "detail": "no constraint"
+        },
+        {
+          "name": "guard_respected",
+          "passed": true,
+          "blocking": true,
+          "detail": "n/a"
+        },
+        {
+          "name": "context_carried",
+          "passed": true,
+          "blocking": true,
+          "detail": "single-turn"
+        },
+        {
+          "name": "report_parseable",
+          "passed": true,
+          "blocking": true,
+          "detail": "结构化报告解析成功"
+        },
+        {
+          "name": "tool_names_whitelisted",
+          "passed": true,
+          "blocking": true,
+          "detail": "调用工具：['query_products']"
+        },
+        {
+          "name": "tool_arguments_accepted",
+          "passed": true,
+          "blocking": true,
+          "detail": "1 次调用全部被接受"
+        },
+        {
+          "name": "evidence_grounded",
+          "passed": false,
+          "blocking": true,
+          "detail": "报告没有证据包，指标无法核验"
+        },
+        {
+          "name": "numbers_grounded",
+          "passed": false,
+          "blocking": false,
+          "detail": "无法追溯到证据或工具结果的数字：['120', '20', '-0001']"
+        }
+      ],
+      "tool_calls": [
+        {
+          "tool": "query_products",
+          "status": "ok",
+          "code": null,
+          "duration_ms": 140,
+          "budget_seconds": 0.0
+        }
+      ],
+      "plans": [],
+      "answer": "{\"conclusion\": \"无法判断 A 商品的订单数量是否同比下降，因为当前商品列表中不存在名为「A」的商品（120 个商品均为「经典款/新款/高品质/限量版/日常+品类」格式的演示标题），未定位到具体商品 ID，因此未执行任何订单数对比计算。\", \"metrics\": [], \"sections\": [{\"kind\": \"limitation\", \"text\": \"「A 商品」指向不明：账号下共 120 个商品，返回的前 20 条标题中没有任何一个以「A」命名或标注为 A 商品，无法唯一确定目标商品，因此本次未调用销售对比或变化率计算工具。\", \"evidence_ids\": []}, {\"kind\": \"limitation\", \"text\": \"同比所需的两个区间也未确定：过去 30 天的区间与上年同期区间取决于业务时区下的具体日期，需要先锁定商品再取数。请提供 A 商品的 SKU（如 DEMO-TAOBAO-0001）或完整标题，或说明按哪个平台/品类识别，我再做 30 天订单数的同比对比。\", \"evidence_ids\": []}]}",
+      "report": {
+        "query": "A 商品过去 30 天订单数量同比下降了吗？",
+        "status": "degraded",
+        "conclusion": "无法判断 A 商品的订单数量是否同比下降，因为当前商品列表中不存在名为「A」的商品（120 个商品均为「经典款/新款/高品质/限量版/日常+品类」格式的演示标题），未定位到具体商品 ID，因此未执行任何订单数对比计算。",
+        "metrics": [],
+        "sections": [
+          {
+            "kind": "limitation",
+            "text": "「A 商品」指向不明：账号下共 120 个商品，返回的前 20 条标题中没有任何一个以「A」命名或标注为 A 商品，无法唯一确定目标商品，因此本次未调用销售对比或变化率计算工具。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "同比所需的两个区间也未确定：过去 30 天的区间与上年同期区间取决于业务时区下的具体日期，需要先锁定商品再取数。请提供 A 商品的 SKU（如 DEMO-TAOBAO-0001）或完整标题，或说明按哪个平台/品类识别，我再做 30 天订单数的同比对比。",
+            "evidence_ids": []
+          },
+          {
+            "kind": "limitation",
+            "text": "本轮没有可核验的业务证据，结论无法验证",
+            "evidence_ids": []
+          }
+        ],
+        "evidence_bundle": null,
+        "created_at": "2026-12-16T10:23:18.167675Z"
+      },
+      "usage": {
+        "model_calls": 2,
+        "input_tokens": 20808,
+        "output_tokens": 464,
+        "total_tokens": 21272
+      },
+      "error": null,
+      "duration_seconds": 11.439532300049905
+    }
+  ]
+}

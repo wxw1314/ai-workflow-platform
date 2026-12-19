@@ -16,8 +16,21 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
+import { Route as LayoutAlertsRouteImport } from './routes/_layout/alerts'
+import { Route as LayoutAnalysisRouteImport } from './routes/_layout/analysis'
+import { Route as LayoutApprovalsRouteImport } from './routes/_layout/approvals'
+import { Route as LayoutCompetitorsRouteImport } from './routes/_layout/competitors'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
+import { Route as LayoutKnowledgeBasesRouteImport } from './routes/_layout/knowledge-bases'
+import { Route as LayoutMonitoringTasksRouteImport } from './routes/_layout/monitoring-tasks'
+import { Route as LayoutPricingRouteImport } from './routes/_layout/pricing'
+import { Route as LayoutProductsRouteImport } from './routes/_layout/products'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
+import { Route as LayoutWorkflowsRouteImport } from './routes/_layout/workflows'
+import { Route as LayoutKnowledgeBasesKnowledgeBaseIdRouteImport } from './routes/_layout/knowledge-bases.$knowledgeBaseId'
+import { Route as LayoutProductsProductIdRouteImport } from './routes/_layout/products_.$productId'
+import { Route as LayoutKnowledgeBasesKnowledgeBaseIdIndexRouteImport } from './routes/_layout/knowledge-bases.$knowledgeBaseId.index'
+import { Route as LayoutKnowledgeBasesKnowledgeBaseIdAgentRouteImport } from './routes/_layout/knowledge-bases.$knowledgeBaseId.agent'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -53,9 +66,49 @@ const LayoutAdminRoute = LayoutAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutAlertsRoute = LayoutAlertsRouteImport.update({
+  id: '/alerts',
+  path: '/alerts',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutAnalysisRoute = LayoutAnalysisRouteImport.update({
+  id: '/analysis',
+  path: '/analysis',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutApprovalsRoute = LayoutApprovalsRouteImport.update({
+  id: '/approvals',
+  path: '/approvals',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutCompetitorsRoute = LayoutCompetitorsRouteImport.update({
+  id: '/competitors',
+  path: '/competitors',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutItemsRoute = LayoutItemsRouteImport.update({
   id: '/items',
   path: '/items',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutKnowledgeBasesRoute = LayoutKnowledgeBasesRouteImport.update({
+  id: '/knowledge-bases',
+  path: '/knowledge-bases',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutMonitoringTasksRoute = LayoutMonitoringTasksRouteImport.update({
+  id: '/monitoring-tasks',
+  path: '/monitoring-tasks',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutPricingRoute = LayoutPricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutProductsRoute = LayoutProductsRouteImport.update({
+  id: '/products',
+  path: '/products',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
@@ -63,6 +116,34 @@ const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutWorkflowsRoute = LayoutWorkflowsRouteImport.update({
+  id: '/workflows',
+  path: '/workflows',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutKnowledgeBasesKnowledgeBaseIdRoute =
+  LayoutKnowledgeBasesKnowledgeBaseIdRouteImport.update({
+    id: '/$knowledgeBaseId',
+    path: '/$knowledgeBaseId',
+    getParentRoute: () => LayoutKnowledgeBasesRoute,
+  } as any)
+const LayoutProductsProductIdRoute = LayoutProductsProductIdRouteImport.update({
+  id: '/products_/$productId',
+  path: '/products/$productId',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute =
+  LayoutKnowledgeBasesKnowledgeBaseIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => LayoutKnowledgeBasesKnowledgeBaseIdRoute,
+  } as any)
+const LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute =
+  LayoutKnowledgeBasesKnowledgeBaseIdAgentRouteImport.update({
+    id: '/agent',
+    path: '/agent',
+    getParentRoute: () => LayoutKnowledgeBasesKnowledgeBaseIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
@@ -71,8 +152,21 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/alerts': typeof LayoutAlertsRoute
+  '/analysis': typeof LayoutAnalysisRoute
+  '/approvals': typeof LayoutApprovalsRoute
+  '/competitors': typeof LayoutCompetitorsRoute
   '/items': typeof LayoutItemsRoute
+  '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/monitoring-tasks': typeof LayoutMonitoringTasksRoute
+  '/pricing': typeof LayoutPricingRoute
+  '/products': typeof LayoutProductsRoute
   '/settings': typeof LayoutSettingsRoute
+  '/workflows': typeof LayoutWorkflowsRoute
+  '/knowledge-bases/$knowledgeBaseId': typeof LayoutKnowledgeBasesKnowledgeBaseIdRouteWithChildren
+  '/products/$productId': typeof LayoutProductsProductIdRoute
+  '/knowledge-bases/$knowledgeBaseId/agent': typeof LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute
+  '/knowledge-bases/$knowledgeBaseId/': typeof LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -80,9 +174,21 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/alerts': typeof LayoutAlertsRoute
+  '/analysis': typeof LayoutAnalysisRoute
+  '/approvals': typeof LayoutApprovalsRoute
+  '/competitors': typeof LayoutCompetitorsRoute
   '/items': typeof LayoutItemsRoute
+  '/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/monitoring-tasks': typeof LayoutMonitoringTasksRoute
+  '/pricing': typeof LayoutPricingRoute
+  '/products': typeof LayoutProductsRoute
   '/settings': typeof LayoutSettingsRoute
+  '/workflows': typeof LayoutWorkflowsRoute
   '/': typeof LayoutIndexRoute
+  '/products/$productId': typeof LayoutProductsProductIdRoute
+  '/knowledge-bases/$knowledgeBaseId/agent': typeof LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute
+  '/knowledge-bases/$knowledgeBaseId': typeof LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -92,9 +198,22 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/_layout/admin': typeof LayoutAdminRoute
+  '/_layout/alerts': typeof LayoutAlertsRoute
+  '/_layout/analysis': typeof LayoutAnalysisRoute
+  '/_layout/approvals': typeof LayoutApprovalsRoute
+  '/_layout/competitors': typeof LayoutCompetitorsRoute
   '/_layout/items': typeof LayoutItemsRoute
+  '/_layout/knowledge-bases': typeof LayoutKnowledgeBasesRouteWithChildren
+  '/_layout/monitoring-tasks': typeof LayoutMonitoringTasksRoute
+  '/_layout/pricing': typeof LayoutPricingRoute
+  '/_layout/products': typeof LayoutProductsRoute
   '/_layout/settings': typeof LayoutSettingsRoute
+  '/_layout/workflows': typeof LayoutWorkflowsRoute
   '/_layout/': typeof LayoutIndexRoute
+  '/_layout/knowledge-bases/$knowledgeBaseId': typeof LayoutKnowledgeBasesKnowledgeBaseIdRouteWithChildren
+  '/_layout/products_/$productId': typeof LayoutProductsProductIdRoute
+  '/_layout/knowledge-bases/$knowledgeBaseId/agent': typeof LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute
+  '/_layout/knowledge-bases/$knowledgeBaseId/': typeof LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -105,8 +224,21 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/alerts'
+    | '/analysis'
+    | '/approvals'
+    | '/competitors'
     | '/items'
+    | '/knowledge-bases'
+    | '/monitoring-tasks'
+    | '/pricing'
+    | '/products'
     | '/settings'
+    | '/workflows'
+    | '/knowledge-bases/$knowledgeBaseId'
+    | '/products/$productId'
+    | '/knowledge-bases/$knowledgeBaseId/agent'
+    | '/knowledge-bases/$knowledgeBaseId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -114,9 +246,21 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/alerts'
+    | '/analysis'
+    | '/approvals'
+    | '/competitors'
     | '/items'
+    | '/knowledge-bases'
+    | '/monitoring-tasks'
+    | '/pricing'
+    | '/products'
     | '/settings'
+    | '/workflows'
     | '/'
+    | '/products/$productId'
+    | '/knowledge-bases/$knowledgeBaseId/agent'
+    | '/knowledge-bases/$knowledgeBaseId'
   id:
     | '__root__'
     | '/_layout'
@@ -125,9 +269,22 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/_layout/admin'
+    | '/_layout/alerts'
+    | '/_layout/analysis'
+    | '/_layout/approvals'
+    | '/_layout/competitors'
     | '/_layout/items'
+    | '/_layout/knowledge-bases'
+    | '/_layout/monitoring-tasks'
+    | '/_layout/pricing'
+    | '/_layout/products'
     | '/_layout/settings'
+    | '/_layout/workflows'
     | '/_layout/'
+    | '/_layout/knowledge-bases/$knowledgeBaseId'
+    | '/_layout/products_/$productId'
+    | '/_layout/knowledge-bases/$knowledgeBaseId/agent'
+    | '/_layout/knowledge-bases/$knowledgeBaseId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -189,11 +346,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAdminRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/alerts': {
+      id: '/_layout/alerts'
+      path: '/alerts'
+      fullPath: '/alerts'
+      preLoaderRoute: typeof LayoutAlertsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/analysis': {
+      id: '/_layout/analysis'
+      path: '/analysis'
+      fullPath: '/analysis'
+      preLoaderRoute: typeof LayoutAnalysisRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/approvals': {
+      id: '/_layout/approvals'
+      path: '/approvals'
+      fullPath: '/approvals'
+      preLoaderRoute: typeof LayoutApprovalsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/competitors': {
+      id: '/_layout/competitors'
+      path: '/competitors'
+      fullPath: '/competitors'
+      preLoaderRoute: typeof LayoutCompetitorsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/items': {
       id: '/_layout/items'
       path: '/items'
       fullPath: '/items'
       preLoaderRoute: typeof LayoutItemsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/knowledge-bases': {
+      id: '/_layout/knowledge-bases'
+      path: '/knowledge-bases'
+      fullPath: '/knowledge-bases'
+      preLoaderRoute: typeof LayoutKnowledgeBasesRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/monitoring-tasks': {
+      id: '/_layout/monitoring-tasks'
+      path: '/monitoring-tasks'
+      fullPath: '/monitoring-tasks'
+      preLoaderRoute: typeof LayoutMonitoringTasksRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/pricing': {
+      id: '/_layout/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof LayoutPricingRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/products': {
+      id: '/_layout/products'
+      path: '/products'
+      fullPath: '/products'
+      preLoaderRoute: typeof LayoutProductsRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/settings': {
@@ -203,21 +416,106 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutSettingsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/workflows': {
+      id: '/_layout/workflows'
+      path: '/workflows'
+      fullPath: '/workflows'
+      preLoaderRoute: typeof LayoutWorkflowsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/knowledge-bases/$knowledgeBaseId': {
+      id: '/_layout/knowledge-bases/$knowledgeBaseId'
+      path: '/$knowledgeBaseId'
+      fullPath: '/knowledge-bases/$knowledgeBaseId'
+      preLoaderRoute: typeof LayoutKnowledgeBasesKnowledgeBaseIdRouteImport
+      parentRoute: typeof LayoutKnowledgeBasesRoute
+    }
+    '/_layout/products_/$productId': {
+      id: '/_layout/products_/$productId'
+      path: '/products/$productId'
+      fullPath: '/products/$productId'
+      preLoaderRoute: typeof LayoutProductsProductIdRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/knowledge-bases/$knowledgeBaseId/': {
+      id: '/_layout/knowledge-bases/$knowledgeBaseId/'
+      path: '/'
+      fullPath: '/knowledge-bases/$knowledgeBaseId/'
+      preLoaderRoute: typeof LayoutKnowledgeBasesKnowledgeBaseIdIndexRouteImport
+      parentRoute: typeof LayoutKnowledgeBasesKnowledgeBaseIdRoute
+    }
+    '/_layout/knowledge-bases/$knowledgeBaseId/agent': {
+      id: '/_layout/knowledge-bases/$knowledgeBaseId/agent'
+      path: '/agent'
+      fullPath: '/knowledge-bases/$knowledgeBaseId/agent'
+      preLoaderRoute: typeof LayoutKnowledgeBasesKnowledgeBaseIdAgentRouteImport
+      parentRoute: typeof LayoutKnowledgeBasesKnowledgeBaseIdRoute
+    }
   }
 }
 
+interface LayoutKnowledgeBasesKnowledgeBaseIdRouteChildren {
+  LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute: typeof LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute
+  LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute: typeof LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute
+}
+
+const LayoutKnowledgeBasesKnowledgeBaseIdRouteChildren: LayoutKnowledgeBasesKnowledgeBaseIdRouteChildren =
+  {
+    LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute:
+      LayoutKnowledgeBasesKnowledgeBaseIdAgentRoute,
+    LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute:
+      LayoutKnowledgeBasesKnowledgeBaseIdIndexRoute,
+  }
+
+const LayoutKnowledgeBasesKnowledgeBaseIdRouteWithChildren =
+  LayoutKnowledgeBasesKnowledgeBaseIdRoute._addFileChildren(
+    LayoutKnowledgeBasesKnowledgeBaseIdRouteChildren,
+  )
+
+interface LayoutKnowledgeBasesRouteChildren {
+  LayoutKnowledgeBasesKnowledgeBaseIdRoute: typeof LayoutKnowledgeBasesKnowledgeBaseIdRouteWithChildren
+}
+
+const LayoutKnowledgeBasesRouteChildren: LayoutKnowledgeBasesRouteChildren = {
+  LayoutKnowledgeBasesKnowledgeBaseIdRoute:
+    LayoutKnowledgeBasesKnowledgeBaseIdRouteWithChildren,
+}
+
+const LayoutKnowledgeBasesRouteWithChildren =
+  LayoutKnowledgeBasesRoute._addFileChildren(LayoutKnowledgeBasesRouteChildren)
+
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
+  LayoutAlertsRoute: typeof LayoutAlertsRoute
+  LayoutAnalysisRoute: typeof LayoutAnalysisRoute
+  LayoutApprovalsRoute: typeof LayoutApprovalsRoute
+  LayoutCompetitorsRoute: typeof LayoutCompetitorsRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
+  LayoutKnowledgeBasesRoute: typeof LayoutKnowledgeBasesRouteWithChildren
+  LayoutMonitoringTasksRoute: typeof LayoutMonitoringTasksRoute
+  LayoutPricingRoute: typeof LayoutPricingRoute
+  LayoutProductsRoute: typeof LayoutProductsRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
+  LayoutWorkflowsRoute: typeof LayoutWorkflowsRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
+  LayoutProductsProductIdRoute: typeof LayoutProductsProductIdRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
+  LayoutAlertsRoute: LayoutAlertsRoute,
+  LayoutAnalysisRoute: LayoutAnalysisRoute,
+  LayoutApprovalsRoute: LayoutApprovalsRoute,
+  LayoutCompetitorsRoute: LayoutCompetitorsRoute,
   LayoutItemsRoute: LayoutItemsRoute,
+  LayoutKnowledgeBasesRoute: LayoutKnowledgeBasesRouteWithChildren,
+  LayoutMonitoringTasksRoute: LayoutMonitoringTasksRoute,
+  LayoutPricingRoute: LayoutPricingRoute,
+  LayoutProductsRoute: LayoutProductsRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
+  LayoutWorkflowsRoute: LayoutWorkflowsRoute,
   LayoutIndexRoute: LayoutIndexRoute,
+  LayoutProductsProductIdRoute: LayoutProductsProductIdRoute,
 }
 
 const LayoutRouteWithChildren =

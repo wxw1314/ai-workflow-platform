@@ -24,6 +24,31 @@ def test_get_access_token(client: TestClient) -> None:
     assert "access_token" in tokens
     assert tokens["access_token"]
 
+    # 浏览器会话通过 httpOnly Cookie 下发
+    set_cookie = r.headers.get("set-cookie", "")
+    assert f"{settings.AUTH_COOKIE_NAME}=" in set_cookie
+    assert "HttpOnly" in set_cookie
+    assert "auth_present=" in set_cookie
+
+
+def test_logout_clears_session_cookie(client: TestClient) -> None:
+    login_data = {
+        "username": settings.FIRST_SUPERUSER,
+        "password": settings.FIRST_SUPERUSER_PASSWORD,
+    }
+    client.post(f"{settings.API_V1_STR}/login/access-token", data=login_data)
+
+    # 仅靠 Cookie（不带 Authorization）即可访问 /users/me
+    r = client.get(f"{settings.API_V1_STR}/users/me")
+    assert r.status_code == 200
+
+    r = client.post(f"{settings.API_V1_STR}/login/logout")
+    assert r.status_code == 200
+    assert r.json() == {"message": "Logged out"}
+
+    r = client.get(f"{settings.API_V1_STR}/users/me")
+    assert r.status_code == 401
+
 
 def test_get_access_token_incorrect_password(client: TestClient) -> None:
     login_data = {

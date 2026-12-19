@@ -106,11 +106,20 @@ test("Logged-out user cannot access protected routes", async ({ page }) => {
   await page.waitForURL("/login")
 })
 
-test("Redirects to /login when token is wrong", async ({ page }) => {
-  await page.goto("/settings")
-  await page.evaluate(() => {
-    localStorage.setItem("access_token", "invalid_token")
-  })
+test("Redirects to /login when token is wrong", async ({ page, context }) => {
+  // Cookie 会话下无法伪造 httpOnly Token；改为写入失效凭证，模拟无效会话
+  await context.addCookies([
+    {
+      name: "access_token",
+      value: "invalid_token",
+      url: "http://localhost:5173",
+    },
+    {
+      name: "auth_present",
+      value: "1",
+      url: "http://localhost:5173",
+    },
+  ])
   await page.goto("/settings")
   await page.waitForURL("/login")
   await expect(page).toHaveURL("/login")
