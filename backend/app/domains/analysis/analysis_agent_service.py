@@ -76,6 +76,7 @@ from app.domains.analysis.plan_schemas import (
     AnalysisPlan,
     build_plan_system_prompt,
     build_replan_messages,
+    build_session_target_block,
     build_synthesize_messages,
     build_tool_catalog,
     compact_history,
@@ -89,7 +90,7 @@ from app.domains.analysis.product_lookup import (
     normalize_product_lookup,
     product_lookup_is_terminal,
 )
-from app.domains.analysis.query_schemas import QueryContext
+from app.domains.analysis.query_schemas import QueryContext, SessionTarget
 from app.domains.analysis.report_evidence import finalize_report
 from app.domains.analysis.report_parsing import (
     build_repair_messages,
@@ -507,11 +508,14 @@ class AnalysisAgentService:
         owner_id: UUID,
         guard: ToolCallGuard,
         view_all: bool = False,
+        target: SessionTarget | None = None,
     ) -> list:
         """构造三类工具并共享同一个 ToolCallGuard。"""
         context = QueryContext.for_owner(owner_id, view_all=view_all)
         return (
-            build_analysis_tools(session=session, context=context, guard=guard)
+            build_analysis_tools(
+                session=session, context=context, guard=guard, target=target
+            )
             + build_computation_tools(guard=guard, session=session, context=context)
             + build_knowledge_tools(session=session, context=context, guard=guard)
         )
@@ -526,6 +530,7 @@ class AnalysisAgentService:
         thread_id: str = "",
         usage: UsageTracker | None = None,
         view_all: bool = False,
+        target: SessionTarget | None = None,
     ):
         """按当前模式构造 LangGraph 图。"""
         tracker = usage if usage is not None else UsageTracker()
@@ -538,6 +543,7 @@ class AnalysisAgentService:
                 thread_id=thread_id,
                 usage=tracker,
                 view_all=view_all,
+                target=target,
             )
         return self._build_react_graph(
             session=session,
@@ -547,6 +553,18 @@ class AnalysisAgentService:
             thread_id=thread_id,
             usage=tracker,
             view_all=view_all,
+            target=target,
+        )
+
+    @staticmethod
+    def _target_block(target: SessionTarget | None) -> str:
+        if target is None:
+            return ""
+        return build_session_target_block(
+            target_kind=target.kind,
+            target_id=target.id,
+            target_name=target.name,
+            available=target.available,
         )
 
     def _build_react_graph(
@@ -559,6 +577,7 @@ class AnalysisAgentService:
         thread_id: str,
         usage: UsageTracker,
         view_all: bool = False,
+        target: SessionTarget | None = None,
     ):
         """ReAct 图：模型选工具 → ToolNode 执行 → 回到模型，直到不再调用工具。"""
         tools = self._build_all_tools(
@@ -566,7 +585,9 @@ class AnalysisAgentService:
             owner_id=owner_id,
             guard=guard,
             view_all=view_all,
+            target=target,
         )
+        target_block = self._target_block(target)
         model_with_tools = self.chat_model.bind_tools(tools)
         budget = _get_budget(settings.BAIYOU_MODEL)
         request_now = datetime.now(UTC)
@@ -584,7 +605,11 @@ class AnalysisAgentService:
                 [_message_text(m) for m in messages if isinstance(m, HumanMessage)],
                 now=request_now, timezone=settings.SHOP_TIMEZONE,
             )
-            full_messages = [SystemMessage(content=f"{_SYSTEM_PROMPT}\n{dates.prompt()}"), *history]
+            sections = [_SYSTEM_PROMPT]
+            if target_block:
+                sections.append(target_block)
+            sections.append(dates.prompt())
+            full_messages = [SystemMessage(content="\n".join(sections)), *history]
             response = await model_with_tools.ainvoke(full_messages)
             usage.record(response)
             # 给工具格式化时间参数，避免模型输出的时间范围不符合工具要求。
@@ -719,6 +744,7 @@ class AnalysisAgentService:
         thread_id: str,
         usage: UsageTracker,
         view_all: bool = False,
+        target: SessionTarget | None = None,
     ):
         """计划执行图：plan → tools → check → 有界续查或澄清 → synthesize。"""
         tools = self._build_all_tools(
@@ -726,7 +752,9 @@ class AnalysisAgentService:
             owner_id=owner_id,
             guard=guard,
             view_all=view_all,
+            target=target,
         )
+        target_block = self._target_block(target) or None
         tools_by_name = {tool.name: tool for tool in tools}
         catalog = build_tool_catalog(tools)
         budget = _get_budget(settings.BAIYOU_MODEL)
@@ -765,6 +793,7 @@ class AnalysisAgentService:
                 results_text=results_text,
                 reasons=reasons,
                 date_context=_dates(query),
+                target_block=target_block,
             )
             repaired = await self._plan_once(repair_messages, usage=usage)
             repaired = normalize_product_lookup(normalize_rank_request(repaired, query), query)
@@ -780,7 +809,17 @@ class AnalysisAgentService:
             )
             dates = _dates(query)
             plan = await self._plan_once(
-                [SystemMessage(content=build_plan_system_prompt(catalog, date_context=dates)), *history], usage=usage
+                [
+                    SystemMessage(
+                        content=build_plan_system_prompt(
+                            catalog,
+                            date_context=dates,
+                            target_block=target_block,
+                        )
+                    ),
+                    *history,
+                ],
+                usage=usage,
             )
             plan = normalize_product_lookup(normalize_rank_request(plan, query), query)
             plan, reasons = validate_plan(plan, tools_by_name=tools_by_name, date_context=dates)
@@ -817,6 +856,7 @@ class AnalysisAgentService:
                 results_text=results_text,
                 reasons=[*(state.get("plan_reasons") or []), *(state.get("check_reasons") or [])],
                 date_context=_dates(query),
+                target_block=target_block,
             )
             new_plan = await self._plan_once(messages, usage=usage)
             # 后续对象ID只来自本轮实际排名及关联比价结果；补齐模型遗漏的受控检查。
@@ -872,9 +912,15 @@ class AnalysisAgentService:
             plan = combined_plan(state.get("plan_history") or [state.get("plan") or {}])
             tool_messages = current_turn_tool_messages(messages)
             history = compact_history(messages, current_query=query)
+            sections = [_SYNTHESIS_SYSTEM_PROMPT]
+            if target_block:
+                sections.append(target_block)
+            sections.append(_dates(query).prompt())
+            sections.append(
+                f"尚未完成的检查（如有，必须说明限制，不得声称已完成）：{state.get('followup_pending') or []}"
+            )
             prompt_messages = build_synthesize_messages(
-                system_prompt=(f"{_SYNTHESIS_SYSTEM_PROMPT}\n{_dates(query).prompt()}\n"
-                               f"尚未完成的检查（如有，必须说明限制，不得声称已完成）：{state.get('followup_pending') or []}"),
+                system_prompt="\n".join(sections),
                 query=query,
                 history=history,
                 plan=plan,
@@ -1047,6 +1093,7 @@ class AnalysisAgentService:
         thread_id: str,
         checkpointer: BaseCheckpointSaver,
         view_all: bool = False,
+        target: SessionTarget | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """在指定会话线程执行一轮分析，逐步产出可转为 SSE 的事件。
 
@@ -1058,7 +1105,7 @@ class AnalysisAgentService:
         if len(query) > MAX_INPUT_QUERY_CHARS:
             raise ValueError("Query is too long")
 
-        guard = ToolCallGuard()
+        guard = ToolCallGuard(target=target)
         usage = UsageTracker()
         graph = self.build_graph(
             session=session,
@@ -1068,6 +1115,7 @@ class AnalysisAgentService:
             thread_id=thread_id,
             usage=usage,
             view_all=view_all,
+            target=target,
         )
         config = self._build_config(
             thread_id=thread_id,
@@ -1340,6 +1388,7 @@ class AnalysisAgentService:
         thread_id: str,
         checkpointer: BaseCheckpointSaver,
         view_all: bool = False,
+        target: SessionTarget | None = None,
     ) -> dict:
         """非流式执行经营分析 Agent，返回最终结论与工具调用摘要。"""
         if not query.strip():
@@ -1347,7 +1396,7 @@ class AnalysisAgentService:
         if len(query) > MAX_INPUT_QUERY_CHARS:
             raise ValueError("Query is too long")
 
-        guard = ToolCallGuard()
+        guard = ToolCallGuard(target=target)
         usage = UsageTracker()
         graph = self.build_graph(
             session=session,
@@ -1357,6 +1406,7 @@ class AnalysisAgentService:
             thread_id=thread_id,
             usage=usage,
             view_all=view_all,
+            target=target,
         )
 
         result = await graph.ainvoke(

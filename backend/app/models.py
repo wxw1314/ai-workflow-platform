@@ -1,6 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Literal
 
 import sqlalchemy as sa
 from pydantic import EmailStr
@@ -436,6 +437,9 @@ class AnalysisConversationBase(SQLModel):
     """经营分析会话基础字段；会话不绑定知识库，仅归属用户。"""
 
     title: str = Field(default="新建分析", min_length=1, max_length=255)
+    target_kind: Literal["product", "competitor_product"] | None = None
+    target_id: uuid.UUID | None = None
+    target_name: str | None = Field(default=None, max_length=255)
 
 
 class AnalysisConversation(AnalysisConversationBase, table=True):
@@ -446,6 +450,8 @@ class AnalysisConversation(AnalysisConversationBase, table=True):
     """
 
     __tablename__ = "analysis_conversation"
+
+    target_kind: str | None = Field(default=None, max_length=32)
 
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
@@ -474,6 +480,10 @@ class AnalysisConversationPublic(AnalysisConversationBase):
     id: uuid.UUID
     created_at: datetime
     updated_at: datetime
+
+
+class AnalysisConversationUpdateRequest(SQLModel):
+    title: str = Field(min_length=1, max_length=255)
 
 
 class AnalysisConversationsPublic(SQLModel):

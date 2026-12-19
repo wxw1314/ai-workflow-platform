@@ -27,6 +27,7 @@ from app.api.deps import AsyncSessionDep, CurrentUserAsync
 from app.core.db import engine
 from app.core.rate_limit import enforce_agent_rate_limit
 from app.domains.analysis.analysis_agent_service import analysis_agent_service
+from app.domains.analysis.query_schemas import SessionTarget
 from app.domains.analysis.masking import decrypt_turn_reveals, hydrate_text
 from app.domains.analysis.masking_models import AnalysisTurnReveal
 from app.domains.analysis.report_evidence import finalize_report
@@ -38,7 +39,9 @@ from app.models import (
     AnalysisConversationBase,
     AnalysisConversationPublic,
     AnalysisConversationsPublic,
+    AnalysisConversationUpdateRequest,
 )
+from app.models_ecommerce import CompetitorProduct, Product
 from app.services.conversation_service import build_analysis_thread_id
 
 logger = logging.getLogger(__name__)
@@ -218,6 +221,29 @@ async def _get_agent_context(
     return conversation, checkpointer, thread_id
 
 
+def _session_target_from_conversation(
+    sync_session: Session,
+    conversation: AnalysisConversation,
+    view_all: bool = False,
+) -> SessionTarget | None:
+    """把会话记录的绑定对象转为工具层目标；对象已删除时标记为不可用。"""
+    if conversation.target_kind is None or conversation.target_id is None:
+        return None
+    if conversation.target_kind == "product":
+        obj = sync_session.get(Product, conversation.target_id)
+    else:
+        obj = sync_session.get(CompetitorProduct, conversation.target_id)
+    available = obj is not None and (
+        view_all or obj.owner_id == conversation.owner_id
+    )
+    return SessionTarget(
+        kind=conversation.target_kind,
+        id=conversation.target_id,
+        available=available,
+        name=conversation.target_name,
+    )
+
+
 @router.post(
     "/agent/analysis",
     response_model=AnalysisAgentAskResponse,
@@ -238,6 +264,9 @@ async def run_analysis_agent(
 
     # 工具层为同步 Session：按请求创建，分析结束后关闭；图内串行使用。
     with Session(engine) as sync_session:
+        target = _session_target_from_conversation(
+            sync_session, conversation, view_all=current_user.is_superuser
+        )
         result = await analysis_agent_service.ask(
             session=sync_session,
             owner_id=current_user.id,
@@ -245,6 +274,7 @@ async def run_analysis_agent(
             thread_id=thread_id,
             checkpointer=checkpointer,
             view_all=current_user.is_superuser,
+            target=target,
         )
 
     conversation.updated_at = models.get_datetime_utc()
@@ -280,6 +310,9 @@ async def stream_analysis_agent(
         # 两者各自清理，工具 Session 在流结束时关闭。
         sync_session = Session(engine)
         try:
+            target = _session_target_from_conversation(
+                sync_session, conversation, view_all=current_user.is_superuser
+            )
             async for event in analysis_agent_service.stream(
                 session=sync_session,
                 owner_id=current_user.id,
@@ -287,6 +320,7 @@ async def stream_analysis_agent(
                 thread_id=thread_id,
                 checkpointer=checkpointer,
                 view_all=current_user.is_superuser,
+                target=target,
             ):
                 # 对客户端发出 done 前先提交会话更新时间，确保已确认完成的会话能按时间排序。
                 if event["event"] == "done":
@@ -350,6 +384,34 @@ async def list_analysis_conversations(
     return AnalysisConversationsPublic(data=data, count=len(data))
 
 
+async def _resolve_conversation_target(
+    *, session: AsyncSession, body: AnalysisConversationBase, current_user
+) -> tuple[str | None, UUID | None, str | None]:
+    """校验创建会话时选择的绑定对象，并返回名称快照。
+
+    target_kind 与 target_id 必须同时提供或同时为空；对象必须存在且属于当前
+    认证用户，否则返回 422 且不泄露其他账号对象是否存在。target_name 只取
+    库中对象名称，不信任请求体传入的值。
+    """
+    has_kind = body.target_kind is not None
+    has_id = body.target_id is not None
+    if has_kind != has_id:
+        raise HTTPException(
+            status_code=422, detail="target_kind and target_id must be provided together"
+        )
+    if not has_kind:
+        return None, None, None
+    if body.target_kind == "product":
+        product = await session.get(Product, body.target_id)
+        if product is None or product.owner_id != current_user.id:
+            raise HTTPException(status_code=422, detail="target not found")
+        return body.target_kind, body.target_id, product.title
+    competitor_product = await session.get(CompetitorProduct, body.target_id)
+    if competitor_product is None or competitor_product.owner_id != current_user.id:
+        raise HTTPException(status_code=422, detail="target not found")
+    return body.target_kind, body.target_id, competitor_product.display_name
+
+
 @router.post(
     "/agent/analysis/conversations",
     response_model=AnalysisConversationPublic,
@@ -361,10 +423,41 @@ async def create_analysis_conversation(
     body: AnalysisConversationBase,
 ):
     """创建一个分析会话；归属只来自认证上下文。"""
+    target_kind, target_id, target_name = await _resolve_conversation_target(
+        session=session, body=body, current_user=current_user
+    )
     conversation = AnalysisConversation(
         title=body.title,
         owner_id=current_user.id,
+        target_kind=target_kind,
+        target_id=target_id,
+        target_name=target_name,
     )
+    session.add(conversation)
+    await session.commit()
+    await session.refresh(conversation)
+    return AnalysisConversationPublic.model_validate(conversation, from_attributes=True)
+
+
+@router.patch(
+    "/agent/analysis/conversations/{conversation_id}",
+    response_model=AnalysisConversationPublic,
+)
+async def update_analysis_conversation(
+    *,
+    session: AsyncSessionDep,
+    current_user: CurrentUserAsync,
+    conversation_id: UUID,
+    body: AnalysisConversationUpdateRequest,
+):
+    """修改分析会话标题；归属校验与删除一致，不属于当前用户时 404。"""
+    conversation = await _get_analysis_conversation(
+        session=session,
+        conversation_id=conversation_id,
+        current_user=current_user,
+    )
+    conversation.title = body.title
+    conversation.updated_at = models.get_datetime_utc()
     session.add(conversation)
     await session.commit()
     await session.refresh(conversation)

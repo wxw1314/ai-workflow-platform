@@ -5,6 +5,7 @@ import {
   CheckCircle,
   Loader2,
   MessageSquare,
+  Pencil,
   Plus,
   Send,
   Square,
@@ -13,14 +14,42 @@ import {
   Wrench,
 } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { AnalysisConversationPublic } from "@/client"
-import { AnalysisAgentService } from "@/client"
+import type {
+  AnalysisConversationPublic,
+  CompetitorProductPublic,
+  CompetitorPublic,
+  ProductPublic,
+} from "@/client"
+import {
+  AnalysisAgentService,
+  CompetitorProductsService,
+  CompetitorsService,
+  ProductsService,
+} from "@/client"
 import {
   type AnalysisReport,
   parseReport,
   ReportCard,
 } from "@/components/Analysis/ReportCard"
 import { readAnalysisStream } from "@/components/Analysis/stream"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Button } from "@/components/ui/button"
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? ""
 
@@ -88,6 +117,37 @@ function AnalysisPage() {
   const [changingConversation, setChangingConversation] = useState(false)
   const [error, setError] = useState("")
   const [retryQuery, setRetryQuery] = useState<string | null>(null)
+
+  // 新建会话弹框：绑定对象可选（自由商品 / 竞品 / 不选）。
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createTitle, setCreateTitle] = useState("")
+  const [targetType, setTargetType] = useState<"product" | "competitor" | "none">("none")
+  const [productQuery, setProductQuery] = useState("")
+  const [productOptions, setProductOptions] = useState<ProductPublic[]>([])
+  const [selectedProduct, setSelectedProduct] = useState<ProductPublic | null>(null)
+  const [competitors, setCompetitors] = useState<CompetitorPublic[]>([])
+  const [selectedCompetitorId, setSelectedCompetitorId] = useState("")
+  const [competitorProducts, setCompetitorProducts] = useState<CompetitorProductPublic[]>([])
+  const [selectedCompetitorProduct, setSelectedCompetitorProduct] =
+    useState<CompetitorProductPublic | null>(null)
+  const [createBusy, setCreateBusy] = useState(false)
+  const [pendingSendQuery, setPendingSendQuery] = useState<string | null>(null)
+  const autoTitleRef = useRef("")
+
+  function applyTargetTitle(name?: string) {
+    setCreateTitle((previous) => {
+      const trimmed = previous.trim()
+      if (name) return `${name}的分析`
+      return !trimmed || trimmed === autoTitleRef.current ? "" : previous
+    })
+    autoTitleRef.current = name ? `${name}的分析` : ""
+  }
+
+  // 重命名弹框
+  const [renameTarget, setRenameTarget] =
+    useState<AnalysisConversationPublic | null>(null)
+  const [renameTitle, setRenameTitle] = useState("")
+  const [renameBusy, setRenameBusy] = useState(false)
 
   // 分别持有当前 SSE 请求和历史请求的控制器。ref 在事件处理时立即更新，
   // 可以在 React 下一次渲染前拦住重复发送，也可以在切换会话时取消旧历史请求。
@@ -183,9 +243,17 @@ function AnalysisPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [messages])
 
-  async function createConversation(title: string, signal?: AbortSignal) {
+  async function createConversation(
+    title: string,
+    signal?: AbortSignal,
+    target?: { kind: "product" | "competitor_product"; id: string } | null,
+  ) {
     const result = await AnalysisAgentService.agentCreateAnalysisConversation({
-      body: { title },
+      body: {
+        title,
+        target_kind: target?.kind ?? null,
+        target_id: target?.id ?? null,
+      },
       signal,
     })
     signal?.throwIfAborted()
@@ -196,19 +264,174 @@ function AnalysisPage() {
     return conversation.id
   }
 
-  async function handleNewConversation() {
+  function openCreateDialog(initialTitle = "") {
     if (mutationRef.current || runRef.current || historyRef.current) return
+    setCreateTitle(initialTitle)
+    setTargetType("none")
+    setProductQuery("")
+    setProductOptions([])
+    setSelectedProduct(null)
+    setCompetitors([])
+    setSelectedCompetitorId("")
+    setCompetitorProducts([])
+    setSelectedCompetitorProduct(null)
+    setPendingSendQuery(null)
+    setCreateOpen(true)
+  }
+
+  function handleNewConversation() {
+    openCreateDialog()
+  }
+
+  const selectedTarget: { kind: "product" | "competitor_product"; id: string } | null =
+    targetType === "product" && selectedProduct
+      ? { kind: "product", id: selectedProduct.id }
+      : targetType === "competitor" && selectedCompetitorProduct
+        ? { kind: "competitor_product", id: selectedCompetitorProduct.id }
+        : null
+  const targetUnresolved =
+    (targetType === "product" && !selectedProduct) ||
+    (targetType === "competitor" && !selectedCompetitorProduct)
+
+  async function handleCreateConfirm() {
+    const title = createTitle.trim()
+    if (!title || targetUnresolved || createBusy) return
     mutationRef.current = true
+    setCreateBusy(true)
     setChangingConversation(true)
+    let conversationId: string | null = null
     try {
-      await createConversation("新建分析")
+      conversationId = await createConversation(
+        title,
+        undefined,
+        selectedTarget,
+      )
+      setCreateOpen(false)
     } catch {
       setError("创建会话失败。")
     } finally {
       mutationRef.current = false
+      setCreateBusy(false)
+      setChangingConversation(false)
+    }
+    const pendingQuery = pendingSendQuery
+    setPendingSendQuery(null)
+    if (conversationId && pendingQuery) {
+      void handleSendMessage(pendingQuery, conversationId)
+    }
+  }
+
+  async function handleRenameConfirm() {
+    const title = renameTitle.trim()
+    if (!renameTarget || !title || renameBusy) return
+    mutationRef.current = true
+    setRenameBusy(true)
+    setChangingConversation(true)
+    try {
+      const result =
+        await AnalysisAgentService.agentUpdateAnalysisConversation({
+          path: { conversation_id: renameTarget.id },
+          body: { title },
+        })
+      const updated = result.data
+      if (!updated) throw new Error("重命名失败。")
+      setConversations((previous) =>
+        previous.map((item) => (item.id === updated.id ? updated : item)),
+      )
+      setRenameTarget(null)
+    } catch {
+      setError("重命名会话失败。")
+    } finally {
+      mutationRef.current = false
+      setRenameBusy(false)
       setChangingConversation(false)
     }
   }
+
+  // 自由商品：按标题或 SKU 搜索；标题按子串匹配，SKU 为精确匹配，两路结果按 ID 去重。
+  useEffect(() => {
+    if (!createOpen || targetType !== "product") return
+    const controller = new AbortController()
+    const keyword = productQuery.trim()
+    const timer = window.setTimeout(() => {
+      const requests: Promise<{ data?: { data: ProductPublic[] } }>[] = [
+        ProductsService.listProducts({
+          query: { limit: keyword ? 20 : 100, title: keyword || undefined },
+          signal: controller.signal,
+        }),
+      ]
+      if (keyword) {
+        requests.push(
+          ProductsService.listProducts({
+            query: { limit: 20, sku: keyword },
+            signal: controller.signal,
+          }),
+        )
+      }
+      Promise.all(requests)
+        .then((results) => {
+          if (controller.signal.aborted) return
+          const merged = new Map<string, ProductPublic>()
+          for (const result of results) {
+            for (const item of result.data?.data ?? []) {
+              merged.set(item.id, item)
+            }
+          }
+          setProductOptions([...merged.values()])
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setProductOptions([])
+        })
+    }, 250)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [createOpen, targetType, productQuery])
+
+  useEffect(() => {
+    if (!createOpen || targetType !== "competitor" || competitors.length > 0)
+      return
+    const controller = new AbortController()
+    CompetitorsService.listCompetitors({
+      query: { limit: 100, status: "active" },
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setCompetitors(result.data?.data ?? [])
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCompetitors([])
+      })
+    return () => controller.abort()
+  }, [createOpen, targetType, competitors.length])
+
+  useEffect(() => {
+    if (!createOpen || targetType !== "competitor" || !selectedCompetitorId) {
+      setCompetitorProducts([])
+      return
+    }
+    const controller = new AbortController()
+    CompetitorProductsService.productsListCompetitorProducts({
+      query: {
+        competitor_id: selectedCompetitorId,
+        status: "active",
+        limit: 100,
+      },
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setCompetitorProducts(result.data?.data ?? [])
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCompetitorProducts([])
+      })
+    return () => controller.abort()
+  }, [createOpen, targetType, selectedCompetitorId])
 
   async function handleDeleteConversation(conv: AnalysisConversationPublic) {
     if (mutationRef.current || runRef.current || historyRef.current) return
@@ -235,7 +458,10 @@ function AnalysisPage() {
 
   // 首次发送可以按需创建会话。重试把原问题传入同一个入口，在当前会话追加一个新回合。
   // 若首次请求断线前已写入检查点，刷新后的历史可能同时包含首次请求和重试的结果。
-  async function handleSendMessage(rawQuery = input) {
+  async function handleSendMessage(
+    rawQuery = input,
+    presetConversationId?: string,
+  ) {
     const query = rawQuery.trim()
     if (
       !query ||
@@ -246,13 +472,19 @@ function AnalysisPage() {
       [...query].length > 2000
     )
       return
+    let conversationId = presetConversationId ?? activeConversationId
+    if (!conversationId) {
+      // 无活动会话时先让用户命名并可选绑定对象，确认后再创建会话并发送。
+      openCreateDialog(query.slice(0, 40))
+      setPendingSendQuery(query)
+      return
+    }
     const controller = new AbortController()
     runRef.current = controller
     setSending(true)
     setError("")
     setRetryQuery(null)
 
-    let conversationId = activeConversationId
     const assistantId = createMessageId()
     // 报告可以早于 done 到达。先在本次请求内暂存，等收到 done 再交给消息卡片。
     let report: AnalysisReport | undefined
@@ -271,11 +503,6 @@ function AnalysisPage() {
     }
 
     try {
-      if (!conversationId)
-        conversationId = await createConversation(
-          query.slice(0, 40),
-          controller.signal,
-        )
       controller.signal.throwIfAborted()
       started = true
       const userMessage: ChatMessage = {
@@ -461,6 +688,18 @@ function AnalysisPage() {
                     className="shrink-0 text-muted-foreground"
                   />
                   <span className="truncate">{conv.title}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="重命名会话"
+                  disabled={composerBusy}
+                  onClick={() => {
+                    setRenameTarget(conv)
+                    setRenameTitle(conv.title ?? "")
+                  }}
+                  className="shrink-0 rounded p-1 opacity-0 hover:bg-accent group-hover:opacity-100"
+                >
+                  <Pencil size={13} />
                 </button>
                 <button
                   type="button"
@@ -697,6 +936,231 @@ function AnalysisPage() {
           </div>
         </div>
       </main>
+
+      {/* 新建会话弹框：选择会话标题与绑定对象 */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>新建分析会话</DialogTitle>
+            <DialogDescription>
+              可以绑定一个自由商品或竞品，让分析围绕该对象展开；也可以不选，直接做全局问题分析。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>分析对象</Label>
+              <div className="flex gap-2">
+                {(
+                  [
+                    ["product", "自由商品"],
+                    ["competitor", "竞品"],
+                    ["none", "不选"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => {
+                      setTargetType(value)
+                      setSelectedProduct(null)
+                      setSelectedCompetitorId("")
+                      setCompetitorProducts([])
+                      setSelectedCompetitorProduct(null)
+                      applyTargetTitle(undefined)
+                    }}
+                    className={`rounded-md border px-3 py-1.5 text-sm ${
+                      targetType === value
+                        ? "border-primary bg-primary/10 font-medium"
+                        : "hover:bg-accent"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {targetType === "product" && (
+              <div className="space-y-2">
+                <Label htmlFor="analysis-product-search">搜索商品（标题或 SKU）</Label>
+                <Input
+                  id="analysis-product-search"
+                  value={productQuery}
+                  onChange={(e) => setProductQuery(e.target.value)}
+                  placeholder="输入商品标题或 SKU"
+                />
+                <div className="max-h-40 overflow-y-auto rounded-md border">
+                  {productOptions.length === 0 ? (
+                    <p className="p-3 text-sm text-muted-foreground">没有匹配的商品。</p>
+                  ) : (
+                    productOptions.map((product) => (
+                      <button
+                        key={product.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProduct(product)
+                          applyTargetTitle(product.title)
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-accent ${
+                          selectedProduct?.id === product.id
+                            ? "bg-accent font-medium"
+                            : ""
+                        }`}
+                      >
+                        <span className="truncate">{product.title}</span>
+                        <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                          {product.sku}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+                {selectedProduct && (
+                  <p className="text-xs text-muted-foreground">
+                    已选择：{selectedProduct.title}（SKU：{selectedProduct.sku}）
+                  </p>
+                )}
+              </div>
+            )}
+
+            {targetType === "competitor" && (
+              <div className="space-y-2">
+                <Label>竞品</Label>
+                <Select
+                  value={selectedCompetitorId}
+                  onValueChange={(value) => {
+                    setSelectedCompetitorId(value)
+                    setSelectedCompetitorProduct(null)
+                    applyTargetTitle(undefined)
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="选择竞品" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {competitors.map((competitor) => (
+                      <SelectItem key={competitor.id} value={competitor.id}>
+                        {competitor.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {selectedCompetitorId && (
+                  <div className="max-h-40 overflow-y-auto rounded-md border">
+                    {competitorProducts.length === 0 ? (
+                      <p className="p-3 text-sm text-muted-foreground">
+                        该竞品下没有可用商品。
+                      </p>
+                    ) : (
+                      competitorProducts.map((product) => (
+                        <button
+                          key={product.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCompetitorProduct(product)
+                            applyTargetTitle(product.display_name)
+                          }}
+                          className={`flex w-full items-center gap-2 border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-accent ${
+                            selectedCompetitorProduct?.id === product.id
+                              ? "bg-accent font-medium"
+                              : ""
+                          }`}
+                        >
+                          <span className="truncate">{product.display_name}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+                {selectedCompetitorProduct && (
+                  <p className="text-xs text-muted-foreground">
+                    已选择：{selectedCompetitorProduct.display_name}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="analysis-create-title">会话标题</Label>
+              <Input
+                id="analysis-create-title"
+                value={createTitle}
+                onChange={(e) => setCreateTitle(e.target.value)}
+                maxLength={255}
+                placeholder={
+                  targetType === "none"
+                    ? "请输入会话标题"
+                    : "选择分析对象后自动填充"
+                }
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCreateOpen(false)}
+              disabled={createBusy}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleCreateConfirm()}
+              disabled={
+                createBusy ||
+                !createTitle.trim() ||
+                targetUnresolved ||
+                composerBusy
+              }
+            >
+              {createBusy ? "创建中..." : "确认"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 重命名会话弹框 */}
+      <Dialog
+        open={renameTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRenameTarget(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>重命名会话</DialogTitle>
+            <DialogDescription>输入新的会话标题。</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="analysis-rename-title">会话标题</Label>
+            <Input
+              id="analysis-rename-title"
+              value={renameTitle}
+              onChange={(e) => setRenameTitle(e.target.value)}
+              maxLength={255}
+              placeholder="请输入会话标题"
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRenameTarget(null)}
+              disabled={renameBusy}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleRenameConfirm()}
+              disabled={renameBusy || !renameTitle.trim()}
+            >
+              {renameBusy ? "保存中..." : "确认"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

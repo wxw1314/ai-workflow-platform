@@ -26,7 +26,7 @@ from app.domains.analysis.agent_tools import (
     build_analysis_tools,
 )
 from app.domains.analysis.masking_policy import SKU_ALIAS_PATTERN
-from app.domains.analysis.query_schemas import QueryContext
+from app.domains.analysis.query_schemas import QueryContext, SessionTarget
 from app.models import User, UserCreate
 from app.models_ecommerce import (
     Competitor,
@@ -514,6 +514,119 @@ def test_query_competitors_returns_products_for_given_competitor(
     assert result["source"] == "competitors.products"
     assert result["data"]["total"] == 1
     assert result["data"]["items"][0]["id"] == str(competitor_product.id)
+
+
+# --- 会话对象绑定校验 -------------------------------------------------------
+
+
+def _bound_tools(db: Session, owner: User, target: SessionTarget):
+    guard = ToolCallGuard(target=target)
+    return tools_for(db, owner, guard=guard)
+
+
+@pytest.mark.parametrize(
+    "tool_name,args",
+    [
+        (
+            "rank_products_by_sales",
+            {"date_from": "2026-01-01", "date_to": "2026-01-31"},
+        ),
+        ("query_products", {}),
+        (
+            "query_product_sales",
+            {
+                "product_id": str(uuid.uuid4()),
+                "date_from": "2026-01-01",
+                "date_to": "2026-01-31",
+            },
+        ),
+        ("query_promotions", {"product_id": str(uuid.uuid4())}),
+        ("query_competitors", {}),
+    ],
+)
+def test_bound_product_session_rejects_global_and_other_target(
+    db: Session, owner: User, tool_name: str, args: dict
+) -> None:
+    product = make_product(db, owner, "SKU-BIND-1")
+    tools = _bound_tools(
+        db, owner, SessionTarget(kind="product", id=product.id)
+    )
+    payload = payload_of(tools[tool_name].invoke(args))
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == "session_target_mismatch"
+
+
+def test_bound_product_session_allows_same_target_queries(
+    db: Session, owner: User
+) -> None:
+    product = make_product(db, owner, "SKU-BIND-2")
+    tools = _bound_tools(db, owner, SessionTarget(kind="product", id=product.id))
+    sales = payload_of(
+        tools["query_product_sales"].invoke(
+            {
+                "product_id": str(product.id),
+                "date_from": "2026-01-01",
+                "date_to": "2026-01-31",
+            }
+        )
+    )
+    assert sales["ok"] is True
+    listed = payload_of(tools["query_products"].invoke({"product_id": str(product.id)}))
+    assert listed["ok"] is True
+    assert listed["data"]["total"] == 1
+    assert listed["data"]["items"][0]["id"] == str(product.id)
+
+
+def test_bound_product_query_products_by_title_filters_to_target(
+    db: Session, owner: User
+) -> None:
+    target = make_product(db, owner, "SKU-BIND-3")
+    make_product(db, owner, "SKU-BIND-4")
+    tools = _bound_tools(db, owner, SessionTarget(kind="product", id=target.id))
+    payload = payload_of(tools["query_products"].invoke({"title": "商品SKU-BIND"}))
+    assert payload["ok"] is True
+    assert [item["id"] for item in payload["data"]["items"]] == [str(target.id)]
+
+
+def test_bound_competitor_product_session_allows_own_snapshots(
+    db: Session, owner: User
+) -> None:
+    item = make_competitor_product(db, owner)
+    tools = _bound_tools(
+        db,
+        owner,
+        SessionTarget(kind="competitor_product", id=item.id),
+    )
+    snapshots = payload_of(
+        tools["query_competitor_snapshots"].invoke(
+            {
+                "competitor_product_id": str(item.id),
+                "start": "2026-01-01T00:00:00Z",
+                "end": "2026-01-31T00:00:00Z",
+            }
+        )
+    )
+    assert snapshots["ok"] is True
+    assert snapshots["source"] == "competitors.snapshots"
+
+    rejected = payload_of(
+        tools["query_product_sales"].invoke(
+            {
+                "product_id": str(uuid.uuid4()),
+                "date_from": "2026-01-01",
+                "date_to": "2026-01-31",
+            }
+        )
+    )
+    assert rejected["ok"] is False
+    assert rejected["error"]["code"] == "session_target_mismatch"
+
+
+def test_unbound_guard_keeps_global_queries(db: Session, owner: User) -> None:
+    make_product(db, owner, "SKU-UNBOUND-1")
+    payload = payload_of(tools_for(db, owner)["query_products"].invoke({}))
+    assert payload["ok"] is True
+    assert payload["data"]["total"] >= 1
 
 
 # --- 失败返回与越权 ---------------------------------------------------------

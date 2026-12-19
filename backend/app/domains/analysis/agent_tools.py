@@ -38,6 +38,7 @@ from app.domains.analysis.query_schemas import (
     QueryErrorCode,
     QueryPage,
     QueryValue,
+    SessionTarget,
 )
 from app.domains.analysis.report_evidence import evidence_ids_for_tool
 from app.models_ecommerce import (
@@ -88,6 +89,10 @@ _ERROR_HINTS: dict[str, str] = {
     QueryErrorCode.database_unavailable.value: (
         "数据服务暂时不可用：不要把它解释为没有数据或 0，可稍后重试一次，"
         "仍失败时如实告知用户数据暂时无法读取。"
+    ),
+    QueryErrorCode.session_target_mismatch.value: (
+        "本会话已绑定固定分析对象，只能查询该对象；需要分析其他对象或全店数据时，"
+        "请提示用户新建一个不绑定对象的分析会话。"
     ),
     "internal_error": ("工具执行失败：不要编造结果，请如实告知用户本次查询失败。"),
 }
@@ -192,6 +197,86 @@ def _call_key(tool_name: str, arguments: Mapping[str, Any]) -> str:
     return f"{tool_name}:{_dumps(dict(arguments))}"
 
 
+# 只接受自有商品 product_id 的商品专属工具；绑定竞品商品的会话一律拒绝。
+_TARGET_PRODUCT_ONLY_TOOLS = frozenset(
+    {
+        "query_product_sales",
+        "compare_sales_periods",
+        "query_inventory",
+        "query_refund_rate",
+        "query_margin_cushion",
+    }
+)
+
+
+def _same_target_id(value: Any, target_id: uuid.UUID) -> bool:
+    """判断模型传入的对象 ID 是否等于会话绑定对象；非法 UUID 视为不匹配。"""
+    if value is None:
+        return False
+    try:
+        return uuid.UUID(str(value)) == target_id
+    except (TypeError, ValueError):
+        return False
+
+
+def _check_product_target(
+    tool_name: str, arguments: Mapping[str, Any], target: SessionTarget
+) -> str | None:
+    """绑定自有商品时的越界检查；返回拒绝原因，放行时返回 None。"""
+    if tool_name == "rank_products_by_sales":
+        return "会话已绑定单个自有商品，不能执行全店销售排名；请提示用户新建不绑定对象的会话。"
+    if tool_name == "query_products":
+        product_id = arguments.get("product_id")
+        if product_id is not None:
+            if not _same_target_id(product_id, target.id):
+                return "只能查询会话绑定的商品，不能查询其他商品。"
+            return None
+        if not arguments.get("sku") and not arguments.get("title"):
+            return "会话已绑定单个商品，不能用 query_products 列出全店商品；请传 product_id 查询绑定商品。"
+        return None
+    if tool_name in {"query_competitors", "query_competitor_snapshots"}:
+        return "会话已绑定单个自有商品，不能查询竞品列表或其他对象；请提示用户新建不绑定对象的会话。"
+    if tool_name == "compare_competitor_prices":
+        if arguments.get("competitor_product_id") is not None:
+            return "会话已绑定单个自有商品，只能按 product_id 查询该商品关联竞品价差。"
+        if not _same_target_id(arguments.get("product_id"), target.id):
+            return "只能查询会话绑定的商品。"
+        return None
+    if tool_name in _TARGET_PRODUCT_ONLY_TOOLS or tool_name == "query_promotions":
+        if not _same_target_id(arguments.get("product_id"), target.id):
+            return "只能查询会话绑定的商品，请改用该商品 ID。"
+        return None
+    return None
+
+
+def _check_competitor_target(
+    tool_name: str, arguments: Mapping[str, Any], target: SessionTarget
+) -> str | None:
+    """绑定竞品商品时的越界检查；返回拒绝原因，放行时返回 None。"""
+    if tool_name == "rank_products_by_sales":
+        return "会话已绑定单个竞品商品，不能执行全店销售排名；请提示用户新建不绑定对象的会话。"
+    if (
+        tool_name in {"query_products", "query_promotions"}
+        or tool_name in _TARGET_PRODUCT_ONLY_TOOLS
+    ):
+        return "会话已绑定竞品商品，不能查询自有商品数据；请提示用户新建不绑定对象的会话。"
+    if tool_name == "query_competitors":
+        if arguments.get("competitor_id") is None:
+            return "会话已绑定单个竞品商品，不能列出全部竞品；请传 competitor_id 查询所属竞品下的竞品商品。"
+        return None
+    if tool_name == "query_competitor_snapshots":
+        if not _same_target_id(arguments.get("competitor_product_id"), target.id):
+            return "只能查询会话绑定的竞品商品。"
+        return None
+    if tool_name == "compare_competitor_prices":
+        if arguments.get("product_id") is not None:
+            return "会话已绑定单个竞品商品，只能按 competitor_product_id 查询该竞品价格变化。"
+        if not _same_target_id(arguments.get("competitor_product_id"), target.id):
+            return "只能查询会话绑定的竞品商品。"
+        return None
+    return None
+
+
 class ToolCallGuard:
     """单次分析会话内的工具限流、去重、计时和错误收口。
 
@@ -207,12 +292,14 @@ class ToolCallGuard:
         max_result_chars: int = MAX_TOOL_RESULT_CHARS,
         clock: Callable[[], float] = time.monotonic,
         masking: Any | None = None,
+        target: SessionTarget | None = None,
     ) -> None:
         self.max_calls = max_calls
         self.max_seconds = max_seconds
         self.max_result_chars = max_result_chars
         self._clock = clock
         self._started = clock()
+        self._target = target
         # 只累计工具实际执行耗时，不包含两次调用之间的模型推理空闲时间。
         self._executed_seconds = 0.0
         self._cache: dict[str, str] = {}
@@ -233,6 +320,10 @@ class ToolCallGuard:
         return self._masking
 
     @property
+    def target(self) -> SessionTarget | None:
+        return self._target
+
+    @property
     def reveals(self) -> list[Any]:
         """本轮工具调用累计收集的揭示表条目。"""
         return list(self._masking.reveals) if self._masking is not None else []
@@ -250,6 +341,19 @@ class ToolCallGuard:
     def elapsed_seconds(self) -> float:
         """从守卫创建至今的墙钟时间，仅用于观测日志，不参与预算。"""
         return self._clock() - self._started
+
+    def _check_target(
+        self, tool_name: str, arguments: Mapping[str, Any]
+    ) -> str | None:
+        """检查工具调用是否超出会话绑定对象范围；越界时返回原因，否则 None。"""
+        target = self._target
+        if target is None:
+            return None
+        if target.kind == "product":
+            return _check_product_target(tool_name, arguments, target)
+        if target.kind == "competitor_product":
+            return _check_competitor_target(tool_name, arguments, target)
+        return None
 
     def _reject(
         self,
@@ -318,6 +422,16 @@ class ToolCallGuard:
                 f"本次分析的工具累计执行时长已超过 {self.max_seconds:.0f} 秒"
                 f"（实际 {self.executed_seconds:.1f} 秒），"
                 "请基于已有结果总结，不要继续调用工具。",
+            )
+
+        # 绑定对象的会话在这里拦截越界调用，避免执行不必要的数据库查询。
+        mismatch = self._check_target(tool_name, arguments)
+        if mismatch is not None:
+            return self._reject(
+                tool_name,
+                arguments,
+                QueryErrorCode.session_target_mismatch.value,
+                mismatch,
             )
 
         key = _call_key(tool_name, arguments)
@@ -519,6 +633,22 @@ def _mask_for_llm(payload: dict[str, Any]) -> dict[str, Any]:
     return masked
 
 
+def _restrict_page(page: QueryPage, keep: Callable[[Any], bool], note: str) -> QueryPage:
+    """把分页结果限制到会话绑定对象：只保留匹配条目，并同步 total/is_empty。"""
+    items = [item for item in page.items if keep(item)]
+    notes = list(page.notes)
+    if not items:
+        notes.append(note)
+    return page.model_copy(
+        update={
+            "items": items,
+            "total": len(items),
+            "is_empty": page.is_empty or not items,
+            "notes": tuple(notes),
+        }
+    )
+
+
 def _page_payload(page: QueryPage) -> dict[str, Any]:
     """分页结果 → 统一外层结构（不含脱敏）。脱敏由 ToolCallGuard.invoke() 在记录原始值后统一执行。"""
     return {
@@ -554,6 +684,7 @@ def build_analysis_tools(
     session: Session,
     context: QueryContext,
     guard: ToolCallGuard | None = None,
+    target: SessionTarget | None = None,
 ) -> list[BaseTool]:
     """创建绑定当前请求上下文与数据库会话的只读工具列表。
 
@@ -565,6 +696,8 @@ def build_analysis_tools(
     返回 8 个 LangChain 工具，工具名固定，便于白名单与可观测统计。
     """
     guard = guard or ToolCallGuard()
+    if target is None:
+        target = guard.target
     if guard.masking is None:
         guard.bind_masking(
             MaskingService(context.owner_id, session, view_all=context.view_all)
@@ -670,6 +803,12 @@ def build_analysis_tools(
                 sku=resolved_sku,
                 title=title,
             )
+            if target is not None and target.kind == "product":
+                page = _restrict_page(
+                    page,
+                    lambda item: item.id == target.id,
+                    "结果中不包含会话绑定的商品；如需查询请改用该商品的 product_id。",
+                )
             return _page_payload(page)
 
         return guard.invoke("query_products", arguments, operation)
@@ -949,6 +1088,17 @@ def build_analysis_tools(
                 page = query_service.competitors(
                     session, context, skip=skip, limit=limit
                 )
+            if target is not None and target.kind == "competitor_product":
+                page = _restrict_page(
+                    page,
+                    lambda item: item.id == target.id,
+                    "该竞品下没有会话绑定的竞品商品。",
+                )
+                if not page.items:
+                    raise QueryError(
+                        QueryErrorCode.session_target_mismatch,
+                        "该竞品下没有会话绑定的竞品商品，请确认 competitor_id 是否正确。",
+                    )
             return _page_payload(page)
 
         return guard.invoke("query_competitors", arguments, operation)

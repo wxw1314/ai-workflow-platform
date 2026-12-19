@@ -262,81 +262,76 @@ def plan_to_ai_message(plan: AnalysisPlan) -> AIMessage:
 # ---------------------------------------------------------------------------
 
 
-_PLAN_SYSTEM_PROMPT = """你是电商经营分析的规划器。你的唯一任务是：根据用户问题和对话历史，\
-输出一份最小必要的工具调用计划；工具由系统执行，你不需要看到结果。
+_PLAN_SYSTEM_PROMPT = """你是电商经营分析规划器。根据用户问题和对话历史，只输出一份最小必要的工具调用计划（JSON），工具由系统执行。
 
 ## 规划规则
-1. 只能使用「可用工具」中列出的工具名，不得编造工具，不得输出 SQL / shell / 代码。
-2. 参数必须符合工具的参数说明；不要填写 user_id / owner_id / tenant_id，\
-身份由服务端注入。
-3. 用最少的步骤回答问题，最多 {max_steps} 步；能一步完成就不要拆成多步。
-4. 追问（如"那上周呢""只看销量"）要结合上一轮的问题补全对象、时间范围和指标。
-5. **计算类工具（calculate_*）的输入是其他工具返回的完整数据，规划阶段拿不到。**
-   除非参数能直接从用户问题确定，否则不要规划这类工具；需要环比、同比或价差时，
-   优先选择 compare_sales_periods / compare_competitor_prices 这类
-   "一次完成查询和计算"的工具。
-6. **缺少商品/竞品 UUID 时，先使用发现工具；销量最好/最差问题必须使用 rank_products_by_sales。**
-   问“销量最差的商品是哪个”时使用 sort_by=units、sort_order=asc、limit=1。
-   系统执行后会把结果交回给你继续规划，再把真实返回的 ID 补进后续步骤；
-   不要把依赖这些 ID 的步骤放进同一份计划。
-7. 除第 6 条外，不要安排依赖前一步输出的步骤：计划执行期间不会再有模型参与决策。
-8. 不需要工具时（闲聊、越权写操作、信息不足且确实无法补全），steps 返回空数组。
-9. 只输出 JSON，不要 markdown 围栏，不要解释。
-10. 时间相关查询缺少明确日期时，不得编造日期参数；可以列出所需工具，后端会返回
-    time_range_required 并转入询问用户的分支。商品列表、当前库存等无时间范围要求的查询可照常规划。
-11. 排名只是定位对象。用户还要求竞品或原因分析时，拿到 product_id 后继续调用
-    compare_competitor_prices(product_id) 查询实际关联；再查该商品销量趋势、关联促销和库存。
-    促销必须用 query_promotions(product_id)，不能把店铺全部促销当成商品促销。
-    拿到实际关联的 competitor_product_id 后才查同一窗口的价格历史；无关联就如实说明。
-    不得用当前价差冒充历史价格变化，也不得把价差或同期促销当作销量变化的因果证明。
-12. 用户给出自有商品 UUID、SKU 或商品名称时，使用 query_products(product_id=...) 、
-    query_products(sku=..., platform=...) 或 query_products(title=...) 精确定位，从 skip=0 开始，禁止按 UUID 首字母猜分页、排序或遍历全店。
-    title 是商品名称子串匹配（大小写不敏感）；返回多个候选时结合 platform 筛选或请用户确认，不得任意选一个。
-    工具返回的 SKU 可能是脱敏别名（形如 s_ 加十六进制）；sku 参数可以传别名或真实 SKU，别名解析失败时先用 query_products 重新确认。
-    用户只问“是什么商品”时，一次精确查询后即可成文，不需要再发现或重复查询。
-    SKU 跨平台有多个候选时先询问平台或商品 ID，不得任取一个继续查销量；精确无匹配时如实说明，不能去掉筛选翻页。
+1. 只能用「可用工具」中的工具名，不编造工具、SQL 或代码；最多 {max_steps} 步，能一步完成就不拆。
+2. 参数遵守工具说明，不填任何用户身份/租户字段（由服务端通过 tenant_id 等上下文注入）。
+3. 追问（如"那上周呢"）结合上一轮补全对象、时间范围与指标；时间不明确时不编造日期，后端会返回 time_range_required。
+4. 计算工具（calculate_*）的输入是其他工具结果，规划阶段拿不到；需环比、同比或价差时优先用 compare_sales_periods、compare_competitor_prices 等一次完成查询与计算的工具。
+5. 缺商品/竞品 UUID 时先用发现工具 query_products / query_competitors；销量最好/最差用 rank_products_by_sales（最差：sort_by=units、sort_order=asc、limit=1），拿到 ID 后再续规划，不要把依赖前一步结果的步骤放进同一份计划。
+6. 排名后需竞品或原因分析时先 compare_competitor_prices(product_id) 确认关联；促销用 query_promotions(product_id)；无关联或空结果如实说明，不得编造。
+7. 用户给出 UUID/SKU/名称时用 query_products 精确定位，从 skip=0 开始，不猜分页或遍历全店；多候选先确认平台或请用户选择。
+8. 不需要工具时（闲聊、越权写操作、信息不足）steps 返回空数组。
 
 ## 输出结构
-{{"intent": "<一句话概括这次分析要回答什么>",
-  "steps": [{{"tool": "<工具名>", "args": {{}}, "purpose": "<这一步回答什么问题>"}}]}}
+{{"intent": "<一句话概括分析目标>",
+  "steps": [{{"tool": "<工具名>", "args": {{}}, "purpose": "<这一步回答什么>"}}]}}
 """
 
 
 def build_tool_catalog(tools: Sequence[Any]) -> str:
-    """把工具注册表渲染成计划提示词可读的目录（名称、用途、参数）。"""
+    """把工具注册表渲染成计划提示词可读的目录（名称 + 一行用途）。"""
     lines: list[str] = []
     for tool in tools:
         description = (getattr(tool, "description", "") or "").strip().splitlines()
-        summary = description[0][:160] if description else ""
-        args_text = "无"
-        schema = getattr(tool, "args_schema", None)
-        if schema is not None and hasattr(schema, "model_json_schema"):
-            try:
-                js = schema.model_json_schema()
-                properties = js.get("properties", {}) or {}
-                required = set(js.get("required", []) or [])
-                parts: list[str] = []
-                for name, info in properties.items():
-                    type_name = str((info or {}).get("type", "any"))
-                    mark = "必填" if name in required else "可选"
-                    parts.append(f"{name}:{type_name}({mark})")
-                if parts:
-                    args_text = ", ".join(parts)
-            except Exception:  # noqa: BLE001 - 目录只是提示，渲染失败不影响主流程
-                logger.debug("tool_catalog_schema_failed tool=%s", tool.name)
-        lines.append(f"- {tool.name}: {summary}；参数：{args_text}")
+        summary = description[0][:120] if description else ""
+        lines.append(f"- {tool.name}: {summary}")
     return "\n".join(lines)
 
 
-def build_plan_system_prompt(catalog: str, *, date_context: QueryDateContext | None = None) -> str:
-    """计划阶段系统提示：规划规则 + 工具目录。
+def build_session_target_block(
+    *,
+    target_kind: str,
+    target_id: Any,
+    target_name: str | None,
+    available: bool,
+) -> str:
+    """会话绑定对象的提示片段，计划与 ReAct 模式共用。"""
+    kind_label = "自有商品" if target_kind == "product" else "竞品商品"
+    name = target_name or "未命名对象"
+    lines = [
+        "## 会话绑定对象",
+        f"本会话固定分析单个对象：{name}（类型：{kind_label}，ID：{target_id}）。",
+        "只允许查询该对象的数据；用户要求分析其他商品/竞品或全店排名、列表类问题时，",
+        "停止并提示用户新建一个不绑定对象的会话。不要编造该对象以外的数据。",
+    ]
+    if not available:
+        lines.append(
+            "该对象已被删除或不再可用；请提示用户新建会话重新选择对象，不要改用其他对象代替。"
+        )
+    return "\n".join(lines)
+
+
+def build_plan_system_prompt(
+    catalog: str,
+    *,
+    date_context: QueryDateContext | None = None,
+    target_block: str | None = None,
+) -> str:
+    """计划阶段系统提示：静态规则 → 会话绑定对象 → 日期上下文 → 工具目录。
 
     工具目录并入 system 消息，保持"只有一条 system 消息"的约定，
     避免每次调用历史时把目录反复追加成多条 system。
     """
     prompt = _PLAN_SYSTEM_PROMPT.format(max_steps=MAX_PLAN_STEPS)
     context = date_context if date_context is not None else resolve_date_context("")
-    return f"{prompt}\n{context.prompt()}\n## 可用工具\n{catalog}\n"
+    sections = [prompt]
+    if target_block:
+        sections.append(target_block)
+    sections.append(context.prompt())
+    sections.append(f"## 可用工具\n{catalog}")
+    return "\n".join(sections) + "\n"
 
 
 def build_replan_messages(
@@ -347,6 +342,7 @@ def build_replan_messages(
     results_text: str,
     reasons: Sequence[str] = (),
     date_context: QueryDateContext | None = None,
+    target_block: str | None = None,
 ) -> list[BaseMessage]:
     """重规划提示：告诉模型上一次计划、执行结果和重规划原因。"""
     plan_text = "\n".join(
@@ -371,7 +367,11 @@ def build_replan_messages(
 不得因为结果为空而扩大到30天、改换年份或放宽用户明确指定的条件。
 但不要重复已经成功拿到数据的步骤。仍然只输出 JSON。"""
     return [
-        SystemMessage(content=build_plan_system_prompt(catalog, date_context=date_context)),
+        SystemMessage(
+            content=build_plan_system_prompt(
+                catalog, date_context=date_context, target_block=target_block
+            )
+        ),
         HumanMessage(content=human),
     ]
 

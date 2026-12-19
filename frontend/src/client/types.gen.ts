@@ -196,6 +196,12 @@ export type AnalysisAgentAskResponse = {
      */
     answer: string;
     /**
+     * Report
+     */
+    report?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Tool Calls
      */
     tool_calls?: Array<{
@@ -229,6 +235,18 @@ export type AnalysisConversationBase = {
      * Title
      */
     title?: string;
+    /**
+     * Target Kind
+     */
+    target_kind?: 'product' | 'competitor_product' | null;
+    /**
+     * Target Id
+     */
+    target_id?: string | null;
+    /**
+     * Target Name
+     */
+    target_name?: string | null;
 };
 
 /**
@@ -239,6 +257,18 @@ export type AnalysisConversationPublic = {
      * Title
      */
     title?: string;
+    /**
+     * Target Kind
+     */
+    target_kind?: 'product' | 'competitor_product' | null;
+    /**
+     * Target Id
+     */
+    target_id?: string | null;
+    /**
+     * Target Name
+     */
+    target_name?: string | null;
     /**
      * Id
      */
@@ -251,6 +281,16 @@ export type AnalysisConversationPublic = {
      * Updated At
      */
     updated_at: string;
+};
+
+/**
+ * AnalysisConversationUpdateRequest
+ */
+export type AnalysisConversationUpdateRequest = {
+    /**
+     * Title
+     */
+    title: string;
 };
 
 /**
@@ -4783,6 +4823,14 @@ export type productsListProductsData = {
          * Platform
          */
         platform?: Platform | null;
+        /**
+         * Sku
+         */
+        sku?: string | null;
+        /**
+         * Title
+         */
+        title?: string | null;
     };
     url: '/api/v1/products/';
 };
@@ -6355,6 +6403,36 @@ export type analysisAgentDeleteAnalysisConversationResponses = {
 };
 
 export type analysisAgentDeleteAnalysisConversationResponse = analysisAgentDeleteAnalysisConversationResponses[keyof analysisAgentDeleteAnalysisConversationResponses];
+
+export type analysisAgentUpdateAnalysisConversationData = {
+    body: AnalysisConversationUpdateRequest;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agent/analysis/conversations/{conversation_id}';
+};
+
+export type analysisAgentUpdateAnalysisConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type analysisAgentUpdateAnalysisConversationError = analysisAgentUpdateAnalysisConversationErrors[keyof analysisAgentUpdateAnalysisConversationErrors];
+
+export type analysisAgentUpdateAnalysisConversationResponses = {
+    /**
+     * Successful Response
+     */
+    200: AnalysisConversationPublic;
+};
+
+export type analysisAgentUpdateAnalysisConversationResponse = analysisAgentUpdateAnalysisConversationResponses[keyof analysisAgentUpdateAnalysisConversationResponses];
 
 export type analysisAgentReadAnalysisConversationMessagesData = {
     body?: never;

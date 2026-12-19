@@ -33,6 +33,17 @@ class QueryErrorCode(StrEnum):
     invalid_argument = "invalid_argument"  # 分页、筛选等参数非法
     result_too_large = "result_too_large"  # 结果规模超上限，需缩小范围
     database_unavailable = "database_unavailable"  # 数据库超时或不可用
+    session_target_mismatch = "session_target_mismatch"  # 调用超出会话绑定对象范围
+
+
+@dataclass(frozen=True, slots=True)
+class SessionTarget:
+    """会话绑定对象；由路由层从会话记录构造，工具守卫据此限制查询范围。"""
+
+    kind: str  # "product" | "competitor_product"
+    id: uuid.UUID
+    available: bool = True
+    name: str | None = None
 
 
 class QueryError(Exception):

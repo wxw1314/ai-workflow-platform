@@ -529,3 +529,154 @@ class TestCancelBehaviour:
 
         events = asyncio.run(run())
         assert any(e["event"] == "start" for e in events)
+
+
+# ---------------------------------------------------------------------------
+# 会话绑定对象注入 SystemMessage
+# ---------------------------------------------------------------------------
+
+
+class TestSessionTargetInjection:
+    """绑定对象时 SystemMessage 注入对象片段；未绑定时不出现。"""
+
+    def _run_graph(self, mode: str, target) -> list:
+        """构造真实图并用 mock 模型捕获系统提示词。"""
+        from unittest.mock import AsyncMock
+        from langchain_core.messages import AIMessage
+        from langgraph.checkpoint.memory import MemorySaver
+        from app.domains.analysis.plan_schemas import AnalysisPlan
+
+        service = AnalysisAgentService(mode=mode)
+        captured: list = []
+
+        async def fake_ainvoke(messages, *_args, **_kwargs):
+            captured.append(messages)
+            return AIMessage(content="分析完成")
+
+        model_with_tools = MagicMock()
+        model_with_tools.ainvoke = AsyncMock(side_effect=fake_ainvoke)
+        structured = MagicMock()
+        structured.ainvoke = AsyncMock(
+            side_effect=lambda messages, *_a, **_kw: (
+                captured.append(messages)
+                or {"raw": AIMessage(content=""), "parsed": AnalysisPlan()}
+            )
+        )
+        mock_chat = MagicMock()
+        mock_chat.bind_tools.return_value = model_with_tools
+        mock_chat.with_structured_output.return_value = structured
+        mock_chat.ainvoke = AsyncMock(side_effect=fake_ainvoke)
+        service.chat_model = mock_chat
+
+        with patch(
+            "app.domains.analysis.analysis_agent_service.settings",
+            LANGFUSE_TRACING_ENABLED=False,
+            BAIYOU_MODEL="mock-model",
+            SHOP_TIMEZONE="Asia/Shanghai",
+            BAIYOU_BASE_URL="http://mock",
+            BAIYOU_API_KEY="mock",
+        ):
+            guard = ToolCallGuard(target=target)
+            graph = service.build_graph(
+                session=_make_session(),
+                owner_id=uuid.uuid4(),
+                guard=guard,
+                checkpointer=MemorySaver(),
+                thread_id=f"target-{mode}",
+                target=target,
+            )
+            asyncio.run(
+                graph.ainvoke(
+                    {"messages": [("human", "分析最近一周销售")]},
+                    config={"configurable": {"thread_id": f"target-{mode}"}},
+                )
+            )
+        return captured
+
+    @staticmethod
+    def _system_text(captured: list) -> str:
+        from langchain_core.messages import SystemMessage
+
+        parts = [
+            message.content
+            for messages in captured
+            for message in messages
+            if isinstance(message, SystemMessage)
+        ]
+        return "\n".join(str(part) for part in parts)
+
+    def test_react_system_message_includes_target_block(self) -> None:
+        from app.domains.analysis.query_schemas import SessionTarget
+
+        target = SessionTarget(kind="product", id=uuid.uuid4(), name="商品A")
+        text = self._system_text(self._run_graph("react", target))
+        assert "## 会话绑定对象" in text
+        assert str(target.id) in text
+        assert "商品A" in text
+
+    def test_react_system_message_omits_target_when_unbound(self) -> None:
+        text = self._system_text(self._run_graph("react", None))
+        assert "会话绑定对象" not in text
+
+    def test_plan_system_message_includes_target_block(self) -> None:
+        from app.domains.analysis.query_schemas import SessionTarget
+
+        target = SessionTarget(kind="competitor_product", id=uuid.uuid4(), name="竞品A")
+        text = self._system_text(self._run_graph("plan", target))
+        assert "## 会话绑定对象" in text
+        assert str(target.id) in text
+        assert "竞品A" in text
+        assert "## 可用工具" in text
+
+    def test_plan_system_message_omits_target_when_unbound(self) -> None:
+        text = self._system_text(self._run_graph("plan", None))
+        assert "会话绑定对象" not in text
+
+
+class TestSessionTargetFromConversation:
+    """路由层把会话记录转为 SessionTarget；对象被删除时 available=False。"""
+
+    @staticmethod
+    def _conversation(kind: str, target_id: uuid.UUID, owner_id: uuid.UUID):
+        conv = AnalysisConversation(
+            title="t",
+            owner_id=owner_id,
+            target_kind=kind,
+            target_id=target_id,
+            target_name="商品A",
+        )
+        return conv
+
+    def test_unbound_conversation_returns_none(self) -> None:
+        from app.api.routes.analysis_agent import _session_target_from_conversation
+
+        conv = AnalysisConversation(title="t", owner_id=uuid.uuid4())
+        assert _session_target_from_conversation(MagicMock(), conv) is None
+
+    def test_missing_product_marks_unavailable(self) -> None:
+        from app.api.routes.analysis_agent import _session_target_from_conversation
+
+        owner_id = uuid.uuid4()
+        target_id = uuid.uuid4()
+        session = MagicMock()
+        session.get.return_value = None
+        conv = self._conversation("product", target_id, owner_id)
+        target = _session_target_from_conversation(session, conv)
+        assert target is not None
+        assert target.kind == "product"
+        assert target.id == target_id
+        assert target.available is False
+        assert target.name == "商品A"
+
+    def test_existing_owned_product_is_available(self) -> None:
+        from app.api.routes.analysis_agent import _session_target_from_conversation
+
+        owner_id = uuid.uuid4()
+        target_id = uuid.uuid4()
+        product = MagicMock(owner_id=owner_id)
+        session = MagicMock()
+        session.get.return_value = product
+        conv = self._conversation("competitor_product", target_id, owner_id)
+        target = _session_target_from_conversation(session, conv)
+        assert target is not None
+        assert target.available is True
