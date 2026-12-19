@@ -82,6 +82,7 @@ async def request_logging_middleware(request: Request, call_next):
     不记录请求体、请求头和查询参数，避免泄露 Token 或敏感输入。
     """
     request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+    request.state.request_id = request_id
     started = time.perf_counter()
 
     try:

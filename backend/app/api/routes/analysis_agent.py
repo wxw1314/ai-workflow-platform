@@ -19,17 +19,20 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from sqlalchemy import update
 from sqlmodel import Session, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import models
 from app.api.deps import AsyncSessionDep, CurrentUserAsync
-from app.core.db import engine
+from app.core.db import async_session_maker, engine
 from app.core.rate_limit import enforce_agent_rate_limit
+from app.core.request_timing import conversation_stage
 from app.domains.analysis.analysis_agent_service import analysis_agent_service
-from app.domains.analysis.query_schemas import SessionTarget
+from app.domains.analysis.concurrency import run_sync_complete
 from app.domains.analysis.masking import decrypt_turn_reveals, hydrate_text
 from app.domains.analysis.masking_models import AnalysisTurnReveal
+from app.domains.analysis.query_schemas import SessionTarget
 from app.domains.analysis.report_evidence import finalize_report
 from app.domains.analysis.report_parsing import parse_draft
 from app.models import (
@@ -303,42 +306,52 @@ async def stream_analysis_agent(
         request=request,
     )
 
-    async def event_generator() -> AsyncIterator[str]:
-        """把 Agent 服务事件编码为 SSE 帧，并管理请求内的事务和连接。"""
+    # 认证和会话校验的事务到此结束，模型等待期间不占请求连接。
+    owner_id = current_user.id
+    view_all = current_user.is_superuser
+    conversation_id = conversation.id
+    await session.close()
 
-        # 工具运行使用流内单独创建的同步 Session。请求级异步 Session 更新会话时间，
-        # 两者各自清理，工具 Session 在流结束时关闭。
+    def load_target():
+        with Session(engine) as target_session:
+            return _session_target_from_conversation(
+                target_session, conversation, view_all=view_all
+            )
+
+    async def event_generator() -> AsyncIterator[str]:
         sync_session = Session(engine)
         try:
-            target = _session_target_from_conversation(
-                sync_session, conversation, view_all=current_user.is_superuser
-            )
+            target = await run_sync_complete(load_target)
             async for event in analysis_agent_service.stream(
                 session=sync_session,
-                owner_id=current_user.id,
+                owner_id=owner_id,
                 query=body.query,
                 thread_id=thread_id,
                 checkpointer=checkpointer,
-                view_all=current_user.is_superuser,
+                view_all=view_all,
                 target=target,
             ):
-                # 对客户端发出 done 前先提交会话更新时间，确保已确认完成的会话能按时间排序。
                 if event["event"] == "done":
-                    conversation.updated_at = models.get_datetime_utc()
-                    session.add(conversation)
-                    await session.commit()
+                    # 完成时短事务更新；删除的会话不会被重新插入。
+                    async with async_session_maker() as completion_session:
+                        await completion_session.execute(
+                            update(AnalysisConversation)
+                            .where(
+                                AnalysisConversation.id == conversation_id,
+                                AnalysisConversation.owner_id == owner_id,
+                            )
+                            .values(updated_at=models.get_datetime_utc())
+                        )
+                        await completion_session.commit()
                 yield (
                     f"event: {event['event']}\n"
                     f"data: {json.dumps(event['data'], ensure_ascii=False)}\n\n"
                 )
         except asyncio.CancelledError:
-            # 此处回滚的是当前数据库事务。LangGraph 已写入的检查点可能仍会保留。
             logger.info("Analysis agent stream cancelled: thread_id=%s", thread_id)
-            await session.rollback()
             raise
         except Exception:
             logger.exception("Analysis agent streaming failed")
-            await session.rollback()
             yield (
                 "event: error\n"
                 "data: "
@@ -346,7 +359,7 @@ async def stream_analysis_agent(
                 + "\n\n"
             )
         finally:
-            sync_session.close()
+            await run_sync_complete(sync_session.close)
 
     return StreamingResponse(
         event_generator(),
@@ -389,9 +402,9 @@ async def _resolve_conversation_target(
 ) -> tuple[str | None, UUID | None, str | None]:
     """校验创建会话时选择的绑定对象，并返回名称快照。
 
-    target_kind 与 target_id 必须同时提供或同时为空；对象必须存在且属于当前
-    认证用户，否则返回 422 且不泄露其他账号对象是否存在。target_name 只取
-    库中对象名称，不信任请求体传入的值。
+    target_kind 与 target_id 必须同时提供或同时为空。普通用户只能绑定自己的
+    对象，管理员沿用业务查询的跨账号只读权限；目标必须存在。会话归属仍为
+    当前认证用户，target_name 只取库中名称，不信任请求体传入的值。
     """
     has_kind = body.target_kind is not None
     has_id = body.target_id is not None
@@ -403,11 +416,15 @@ async def _resolve_conversation_target(
         return None, None, None
     if body.target_kind == "product":
         product = await session.get(Product, body.target_id)
-        if product is None or product.owner_id != current_user.id:
+        if product is None or (
+            not current_user.is_superuser and product.owner_id != current_user.id
+        ):
             raise HTTPException(status_code=422, detail="target not found")
         return body.target_kind, body.target_id, product.title
     competitor_product = await session.get(CompetitorProduct, body.target_id)
-    if competitor_product is None or competitor_product.owner_id != current_user.id:
+    if competitor_product is None or (
+        not current_user.is_superuser and competitor_product.owner_id != current_user.id
+    ):
         raise HTTPException(status_code=422, detail="target not found")
     return body.target_kind, body.target_id, competitor_product.display_name
 
@@ -421,22 +438,33 @@ async def create_analysis_conversation(
     session: AsyncSessionDep,
     current_user: CurrentUserAsync,
     body: AnalysisConversationBase,
+    request: Request,
 ):
     """创建一个分析会话；归属只来自认证上下文。"""
-    target_kind, target_id, target_name = await _resolve_conversation_target(
-        session=session, body=body, current_user=current_user
-    )
-    conversation = AnalysisConversation(
-        title=body.title,
-        owner_id=current_user.id,
-        target_kind=target_kind,
-        target_id=target_id,
-        target_name=target_name,
-    )
-    session.add(conversation)
-    await session.commit()
-    await session.refresh(conversation)
-    return AnalysisConversationPublic.model_validate(conversation, from_attributes=True)
+    try:
+        with conversation_stage(request, "target_lookup"):
+            target_kind, target_id, target_name = await _resolve_conversation_target(
+                session=session, body=body, current_user=current_user
+            )
+        conversation = AnalysisConversation(
+            title=body.title,
+            owner_id=current_user.id,
+            target_kind=target_kind,
+            target_id=target_id,
+            target_name=target_name,
+        )
+        session.add(conversation)
+        with conversation_stage(request, "insert_flush"):
+            await session.flush()
+        with conversation_stage(request, "commit"):
+            await session.commit()
+        with conversation_stage(request, "refresh"):
+            await session.refresh(conversation)
+        return AnalysisConversationPublic.model_validate(conversation, from_attributes=True)
+    finally:
+        # 包括 422 在内的失败也记录归还连接（可能含回滚）的耗时。
+        with conversation_stage(request, "db_cleanup"):
+            await session.close()
 
 
 @router.patch(

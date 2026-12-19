@@ -14,6 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core import security
 from app.core.config import settings
 from app.core.db import async_session_maker, engine
+from app.core.request_timing import conversation_stage, is_conversation_creation
 from app.models import TokenPayload, User
 
 # auto_error=False：浏览器会话走 httpOnly Cookie，缺少 Authorization 头不能直接 401
@@ -119,11 +120,17 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 async def get_current_user_async(
     session: AsyncSessionDep,
     token: TokenDep,
+    request: Request,
 ) -> User:
     token_data = _decode_token(token)
     user_id = UUID(token_data.sub)
 
-    user = await session.get(User, user_id)
+    # 仅为创建会话分离连接获取与查询耗时，其他接口维持惰性获取连接。
+    if is_conversation_creation(request):
+        with conversation_stage(request, "connection_acquire"):
+            await session.connection()
+    with conversation_stage(request, "auth_user_query"):
+        user = await session.get(User, user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User not found")

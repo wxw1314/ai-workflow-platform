@@ -308,6 +308,7 @@ class ToolCallGuard:
         # SQLAlchemy Session 不支持同一会话的并发操作。模型一轮里并行调用多个
         # 工具时 ToolNode 会并发执行，这里用可重入锁把所有工具串行化。
         self._lock = threading.RLock()
+        self.after_call: Callable[[], None] | None = None
         self._masking = masking
 
     def bind_masking(self, masking: Any) -> None:
@@ -396,7 +397,11 @@ class ToolCallGuard:
         "concurrent operations are not permitted"。
         """
         with self._lock:
-            return self._invoke(tool_name, arguments, operation)
+            try:
+                return self._invoke(tool_name, arguments, operation)
+            finally:
+                if self.after_call is not None:
+                    self.after_call()
 
     def _invoke(
         self,

@@ -1,5 +1,6 @@
 """工具执行前的时间边界；日期未确定时，工具函数及数据库均不会被调用。"""
 
+import asyncio
 import json
 from collections.abc import Callable
 from typing import Any
@@ -29,11 +30,22 @@ def date_checked_tools(
 ):
     node = ToolNode(tools)
 
+    async def invoke_tools(state: dict) -> dict:
+        # 取消 SSE 时仍等待工具线程结束，避免 Session 被提前关闭或复用。
+        task = asyncio.create_task(node.ainvoke(state))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            try:
+                await task
+            finally:
+                raise
+
     async def execute(state: dict) -> dict:
         messages = state["messages"]
         request = messages[-1]
         if not isinstance(request, AIMessage):
-            return await node.ainvoke(state)
+            return await invoke_tools(state)
         dates = context(messages)
         allowed = []
         responses = {}
@@ -57,7 +69,7 @@ def date_checked_tools(
                     request.model_copy(update={"tool_calls": allowed}),
                 ],
             }
-            result = await node.ainvoke(runnable_state)
+            result = await invoke_tools(runnable_state)
             responses.update(
                 {message.tool_call_id: message for message in result["messages"]}
             )

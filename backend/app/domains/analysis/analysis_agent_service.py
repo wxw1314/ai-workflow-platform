@@ -41,12 +41,6 @@ from app.domains.analysis.agent_tools import (
     ToolCallGuard,
     build_analysis_tools,
 )
-from app.domains.analysis.masking import (
-    TokenAliasHydrator,
-    hydrate_text,
-    save_turn_reveal,
-)
-from app.domains.analysis.masking_models import AnalysisTurnReveal
 from app.domains.analysis.analysis_followup import (
     MAX_PLAN_REPLANS,
     analysis_question,
@@ -60,6 +54,7 @@ from app.domains.analysis.computation_tools import (
     COMPUTATION_TOOL_NAMES,
     build_computation_tools,
 )
+from app.domains.analysis.concurrency import run_sync_complete
 from app.domains.analysis.date_context import (
     QueryDateContext,
     TimeRangeRequired,
@@ -71,6 +66,12 @@ from app.domains.analysis.knowledge_tools import (
     KNOWLEDGE_TOOL_NAMES,
     build_knowledge_tools,
 )
+from app.domains.analysis.masking import (
+    TokenAliasHydrator,
+    hydrate_text,
+    save_turn_reveal,
+)
+from app.domains.analysis.masking_models import AnalysisTurnReveal
 from app.domains.analysis.plan_schemas import (
     MAX_PLAN_STEPS,
     AnalysisPlan,
@@ -448,17 +449,20 @@ def _save_turn_reveal(
     guard: ToolCallGuard,
 ) -> None:
     """本轮结束前保存揭示表；turn_seq 为该 thread 已有行数 + 1。"""
-    count = session.exec(
-        select(func.count())
-        .select_from(AnalysisTurnReveal)
-        .where(
-            AnalysisTurnReveal.owner_id == owner_id,
-            AnalysisTurnReveal.thread_id == thread_id,
-        )
-    ).one()
-    turn_seq = int(count) + 1 if isinstance(count, (int,)) else 1
-    raw_payloads, reveals = _reveal_payloads(guard)
-    save_turn_reveal(session, owner_id, thread_id, turn_seq, raw_payloads, reveals)
+    try:
+        count = session.exec(
+            select(func.count())
+            .select_from(AnalysisTurnReveal)
+            .where(
+                AnalysisTurnReveal.owner_id == owner_id,
+                AnalysisTurnReveal.thread_id == thread_id,
+            )
+        ).one()
+        turn_seq = int(count) + 1 if isinstance(count, (int,)) else 1
+        raw_payloads, reveals = _reveal_payloads(guard)
+        save_turn_reveal(session, owner_id, thread_id, turn_seq, raw_payloads, reveals)
+    finally:
+        session.close()
 
 
 class AnalysisAgentService:
@@ -512,6 +516,8 @@ class AnalysisAgentService:
     ) -> list:
         """构造三类工具并共享同一个 ToolCallGuard。"""
         context = QueryContext.for_owner(owner_id, view_all=view_all)
+        # 工具结果已序列化后结束读事务，模型推理期间不持有数据库连接。
+        guard.after_call = session.close
         return (
             build_analysis_tools(
                 session=session, context=context, guard=guard, target=target
@@ -1314,7 +1320,7 @@ class AnalysisAgentService:
             final_answer = final_message.text if final_message else "".join(answer_parts)
             final_answer = hydrate_text(final_answer, alias_map)
             try:
-                _save_turn_reveal(session, owner_id, thread_id, guard)
+                await run_sync_complete(_save_turn_reveal, session, owner_id, thread_id, guard)
             except Exception:  # noqa: BLE001 - 揭示表保存失败不能中断本轮回答
                 logger.exception(
                     "analysis_turn_reveal_save_failed thread=%s", thread_id
@@ -1423,7 +1429,7 @@ class AnalysisAgentService:
             answer = json.dumps(answer, ensure_ascii=False)
         answer = hydrate_text(answer, _alias_map_from_reveals(guard.reveals))
         try:
-            _save_turn_reveal(session, owner_id, thread_id, guard)
+            await run_sync_complete(_save_turn_reveal, session, owner_id, thread_id, guard)
         except Exception:  # noqa: BLE001 - 揭示表保存失败不能中断本轮回答
             logger.exception("analysis_turn_reveal_save_failed thread=%s", thread_id)
 
